@@ -2,11 +2,21 @@
 
 See estimated sats in place of dollar prices on your screen. Loop Lens is a macOS menu-bar app, not a browser extension. It draws a click-through overlay without changing the page, checkout or payment amount.
 
-**0.6.2 (28) · Source preview · MIT**. This download is for people who can build a Mac app. It does not include a notarized installer. The development build uses its own name and bundle identifier so it won't replace an installed copy.
+## Download
 
-## Build and run
+**[Download Loop Lens for Mac](https://github.com/Loop-XXI/loop-lens-mac/releases/latest/download/Loop-Lens-Mac.zip)** · 0.6.2 (28) · Apple silicon · macOS 14 or later · MIT
 
-Use macOS 14 or later with the Apple Swift toolchain and macOS 14.4 SDK or newer. Extract the ZIP, open Terminal in the extracted folder, then run:
+1. Unzip the download and drag **Loop Lens** into Applications.
+2. Open it. This build is not notarized by Apple yet, so macOS blocks the first launch. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to Loop Lens.
+3. Look for the Loop Lens icon in the menu bar. Open Settings, choose **Cover Fiat Prices**, then click **Show Sats** and allow screen recording if you agree.
+
+Verify the download against `SHA256SUMS.txt` on the [release page](https://github.com/Loop-XXI/loop-lens-mac/releases/latest).
+
+## Build from source
+
+The development build below uses its own name and bundle identifier so it won't replace an installed copy.
+
+Use macOS 14 or later with the Apple Swift toolchain and macOS 14.4 SDK or newer. Clone this repository, open Terminal in its folder, then run:
 
 ```sh
 swift test --package-path apple/LensCore
