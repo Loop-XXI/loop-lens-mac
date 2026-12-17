@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.loopxxi.lens.source</string>
+<key>CFBundleDisplayName</key><string>Loop Lens Dev</string>
+<key>CFBundleName</key><string>Loop Lens Dev</string>
+<key>CFBundleExecutable</key><string>LoopLens</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>28</string>
+<key>CFBundleShortVersionString</key><string>0.6.2</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSScreenCaptureUsageDescription</key><string>Loop Lens reads your full displays to find fiat prices and show sats. It processes images and text on this Mac without saving or sending them. It does not capture audio.</string>
+<key>NSHumanReadableCopyright</key><string>Loop XXI LLC</string>
+</dict></plist>

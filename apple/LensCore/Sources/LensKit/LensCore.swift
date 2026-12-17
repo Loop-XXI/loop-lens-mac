@@ -1,0 +1,210 @@
+import Foundation
+
+/// Pixel box in image coordinates. The origin is the top-left corner.
+public struct Box: Equatable, Codable, Sendable {
+    public var x0: Double
+    public var y0: Double
+    public var x1: Double
+    public var y1: Double
+
+    public init(x0: Double, y0: Double, x1: Double, y1: Double) {
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+    }
+
+    public var width: Double { x1 - x0 }
+    public var height: Double { y1 - y0 }
+
+    public func union(_ o: Box) -> Box {
+        Box(x0: min(x0, o.x0), y0: min(y0, o.y0), x1: max(x1, o.x1), y1: max(y1, o.y1))
+    }
+}
+
+/// One recognized word with its box.
+public struct Word: Equatable, Sendable {
+    public let text: String
+    public let box: Box
+
+    public init(_ text: String, _ box: Box) {
+        self.text = text
+        self.box = box
+    }
+}
+
+/// A dollar amount found in a line of text. `start` and `end` are UTF-16 offsets.
+public struct Amount: Equatable, Sendable {
+    public let start: Int
+    public let end: Int
+    public let raw: String
+    public let usd: Double
+}
+
+/// A dollar amount found on screen, with its box.
+public struct Hit: Equatable, Sendable {
+    public let raw: String
+    public let usd: Double
+    public let box: Box
+
+    public init(raw: String, usd: Double, box: Box) {
+        self.raw = raw
+        self.usd = usd
+        self.box = box
+    }
+}
+
+/// Finds US dollar amounts in recognized text and converts them to sats.
+/// Same rules as `web/core.js` and the Kotlin `LensCore`, so every platform agrees.
+public enum LensCore {
+    private static let mult: [String: Double] = [
+        "k": 1e3, "thousand": 1e3,
+        "m": 1e6, "mm": 1e6, "million": 1e6,
+        "b": 1e9, "bn": 1e9, "billion": 1e9,
+        "t": 1e12, "trillion": 1e12,
+    ]
+    private static let num = #"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?"#
+
+    // A letter multiplier must touch the number: "$25 M" is a price and a size, "$19.99 T-Shirt" is not trillions.
+    // A word multiplier may follow one space, in any letter case: "$8 Billion", "$2.5 bn".
+    private static func anyCase(_ word: String) -> String {
+        word.map { c in c.isASCII && c.isLowercase ? "[\(c)\(c.uppercased())]" : String(c) }.joined()
+    }
+
+    private static let letterSuf = "(k|K|m|M|mm|MM|b|B|t|T)"
+    private static let wordSuf =
+        "(" + ["thousand", "million", "billion", "trillion", "bn"].map { anyCase($0) }.joined(separator: "|") + ")"
+    private static let suf = "(?:" + letterSuf + #"|\s?"# + wordSuf + ")?"
+
+    // $1,299.99  $15k  $1.2M  US$40  USD 12.50  12.50 USD  § (a common misread of $)
+    private static let re: NSRegularExpression = {
+        let pattern = #"(?:US\s?\$|\$|§|USD\s?)\s?"# + num + suf + #"(?![\w.,]\d)\b"#
+            + "|" + num + #"\s?USD\b"#
+        // The pattern is a constant. A failure here is a programming error.
+        return try! NSRegularExpression(pattern: pattern)
+    }()
+
+    private static func value(_ intPart: String, _ dec: String?, _ suf: String?) -> Double {
+        let digits = intPart.replacingOccurrences(of: ",", with: "") + (dec.map { "." + $0 } ?? "")
+        var v = Double(digits) ?? Double.nan
+        if let suf = suf { v *= mult[suf.lowercased()] ?? 1 }
+        return v
+    }
+
+    public static func findAmounts(_ text: String) -> [Amount] {
+        let ns = NSString(string: text)
+        var out: [Amount] = []
+        for m in re.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length)) {
+            func group(_ i: Int) -> String? {
+                let r = m.range(at: i)
+                return r.location == NSNotFound ? nil : ns.substring(with: r)
+            }
+            let usd: Double
+            if let intPart = group(1) {
+                usd = value(intPart, group(2), group(3) ?? group(4))
+            } else if let intPart = group(5) {
+                usd = value(intPart, group(6), nil)
+            } else {
+                continue
+            }
+            guard usd.isFinite, usd > 0 else { continue }
+            let raw = ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)
+            out.append(Amount(start: m.range.location, end: m.range.location + m.range.length, raw: raw, usd: usd))
+        }
+        return out
+    }
+
+    /// Each line is its words in reading order. Returns hits in the same pixel space.
+    public static func findInLines(_ lines: [[Word]]) -> [Hit] {
+        var hits: [Hit] = []
+        for line in lines {
+            let words = line.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            var text = ""
+            var length = 0
+            var spans: [(start: Int, end: Int)] = []
+            for (i, w) in words.enumerated() {
+                if i > 0 {
+                    text += " "
+                    length += 1
+                }
+                let n = w.text.utf16.count
+                spans.append((start: length, end: length + n))
+                text += w.text
+                length += n
+            }
+            for a in findAmounts(text) {
+                var box: Box?
+                for (i, w) in words.enumerated() where spans[i].start < a.end && spans[i].end > a.start {
+                    box = box?.union(w.box) ?? w.box
+                }
+                if let box = box {
+                    hits.append(Hit(raw: a.raw, usd: a.usd, box: box))
+                }
+            }
+        }
+        return hits
+    }
+
+    public static func toSats(_ usd: Double, btcUsd: Double) -> Int64 {
+        saturated((usd / btcUsd * 1e8).rounded())
+    }
+
+    /// Double to Int64 without a trap. Swift stops the program when `Int64(_:)` gets a value out of range,
+    /// and the text reader can give any number. Kotlin and JavaScript do not stop, so this keeps the ports equal.
+    static func saturated(_ v: Double) -> Int64 {
+        if v.isNaN { return 0 }
+        if v >= 9_223_372_036_854_775_807.0 { return Int64.max }
+        if v <= -9_223_372_036_854_775_808.0 { return Int64.min }
+        return Int64(v)
+    }
+
+    /// 1234567 -> "1,234,567"
+    static func grouped(_ n: Int64) -> String {
+        let digits = Array(String(n.magnitude))
+        var out = ""
+        for (i, ch) in digits.enumerated() {
+            if i > 0 && (digits.count - i) % 3 == 0 { out.append(",") }
+            out.append(ch)
+        }
+        return (n < 0 ? "-" : "") + out
+    }
+
+    /// "2.170" -> "2.17", "20.0" -> "20"
+    static func trimZeros(_ s: String) -> String {
+        guard s.contains(".") else { return s }
+        var t = s
+        while t.hasSuffix("0") { t.removeLast() }
+        if t.hasSuffix(".") { t.removeLast() }
+        return t
+    }
+
+    /// Exact form for lists: "171,263 sats".
+    public static func satsFull(_ n: Int64) -> String {
+        grouped(n) + " sats"
+    }
+
+    /// Compact form for on-screen labels: "55,994 sats", "171k sats", "2.17M sats", "₿15.81".
+    public static func satsShort(_ n: Int64) -> String {
+        if n < 100_000 { return grouped(n) + " sats" }
+        // The unit changes where the rounded number does: 999,500 sats is "1M sats", not "1000k sats".
+        if n < 999_500 { return "\(Int64((Double(n) / 1000).rounded()))k sats" }
+        if n < 99_950_000 {
+            return trimZeros(fixed(n < 10_000_000 ? "%.2f" : "%.1f", Double(n) / 1e6)) + "M sats"
+        }
+        return "₿" + trimZeros(fixed(n < 1_000_000_000 ? "%.3f" : "%.2f", Double(n) / 1e8))
+    }
+
+    /// Number text with a point as the decimal mark on every device, like `Locale.US` in the Kotlin core.
+    private static func fixed(_ format: String, _ value: Double) -> String {
+        String(format: format, locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    /// "$129.99", "$1,650"
+    public static func usd(_ v: Double) -> String {
+        let cents = saturated((v * 100).rounded())
+        let whole = cents / 100
+        let frac = cents % 100
+        if frac == 0 { return "$" + grouped(whole) }
+        return "$" + grouped(whole) + "." + (frac < 10 ? "0" : "") + String(frac)
+    }
+}

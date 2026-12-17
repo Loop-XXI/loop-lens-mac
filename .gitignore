@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+out/
+*.app/
+*.zip
+*.p12
+*.cer
+*.key
+.env*
+DerivedData/
