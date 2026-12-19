@@ -1,0 +1,29 @@
+name: Privacy check
+
+# Loop Lens must not collect user data. This reads the app sources on every
+# change and fails if code adds a way to collect, save or send it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  privacy:
+    name: No data collection in app sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the app sources
+        run: bash mac/privacy-check.sh
+      - name: Prove the check catches planted leaks
+        run: bash mac/privacy-check.sh --self-test
