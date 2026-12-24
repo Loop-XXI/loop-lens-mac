@@ -63,7 +63,7 @@ final class Delivery: @unchecked Sendable {
     @MainActor static func main() async throws {
         _ = NSApplication.shared
         await checkSafety()
-        try checkMarkets()
+        try checkMarkets(); checkPriceForms()
         try checkNumberContext()
         try checkQuorums()
         checkGeneratedReceipts()
@@ -72,6 +72,7 @@ final class Delivery: @unchecked Sendable {
         checkSatoshiRounding()
         try checkContactSheet()
         try checkStorefront()
+        try checkSamples()
         try checkClearance()
         try checkReplacement()
         #if OFFLINE_FIXTURE
