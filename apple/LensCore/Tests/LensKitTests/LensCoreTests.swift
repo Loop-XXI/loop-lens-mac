@@ -104,6 +104,105 @@ final class LensCoreTests: XCTestCase {
         XCTAssertEqual(usd("$5ea can"), [5.0], "$5ea can")
     }
 
+    // Issue #4: one other currency on the line means no US dollar label.
+    func testOneOtherCurrencyOnTheLineMeansNoLabel() {
+        XCTAssertEqual(usd("$1.50ea - CAD"), [], "$1.50ea - CAD")
+        XCTAssertEqual(usd("$5each - AUD"), [], "$5each - AUD")
+        XCTAssertEqual(usd("$5.99ea: CAD"), [], "$5.99ea: CAD")
+        XCTAssertEqual(usd("$5.50ea (C$)"), [], "$5.50ea (C$)")
+        XCTAssertEqual(usd("$5.50ea (CA$)"), [], "$5.50ea (CA$)")
+        XCTAssertEqual(usd("$1.50ea • CAD"), [], "$1.50ea • CAD")
+        XCTAssertEqual(usd("$1.50ea · CAD"), [], "$1.50ea · CAD")
+        XCTAssertEqual(usd("$1.50ea – CAD"), [], "$1.50ea – CAD")
+        XCTAssertEqual(usd("$1.50ea / CAD"), [], "$1.50ea / CAD")
+        XCTAssertEqual(usd("$1.50ea, CAD"), [], "$1.50ea, CAD")
+        XCTAssertEqual(usd("$1.50ea; CAD"), [], "$1.50ea; CAD")
+        XCTAssertEqual(usd("$1.50ea | CAD"), [], "$1.50ea | CAD")
+        XCTAssertEqual(usd("$1.50ea [CAD]"), [], "$1.50ea [CAD]")
+        XCTAssertEqual(usd("$1.50ea = CAD"), [], "$1.50ea = CAD")
+        XCTAssertEqual(usd("$1.50ea * CAD"), [], "$1.50ea * CAD")
+        XCTAssertEqual(usd("$1.50ea ... CAD"), [], "$1.50ea ... CAD")
+        XCTAssertEqual(usd("$1.50ea plus tax CAD"), [], "$1.50ea plus tax CAD")
+        XCTAssertEqual(usd("$1.50ea - CAD 2"), [], "$1.50ea - CAD 2")
+        XCTAssertEqual(usd("$1.50ea CAD$2"), [], "$1.50ea CAD$2")
+        XCTAssertEqual(usd("$5ea INR"), [], "$5ea INR")
+        XCTAssertEqual(usd("$1.50ea CDN"), [], "$1.50ea CDN")
+        XCTAssertEqual(usd("(CAD) $1.50ea"), [], "(CAD) $1.50ea")
+        XCTAssertEqual(usd("(C$) $1.50ea"), [], "(C$) $1.50ea")
+        XCTAssertEqual(usd("CAD • $1.50ea"), [], "CAD • $1.50ea")
+        XCTAssertEqual(usd("Prices in CAD: $1.50ea"), [], "Prices in CAD: $1.50ea")
+        XCTAssertEqual(usd("$1.50ea CAD to $2.50ea"), [], "$1.50ea CAD to $2.50ea")
+        XCTAssertEqual(usd("$1.50ea to $2.50ea CAD"), [], "$1.50ea to $2.50ea CAD")
+        XCTAssertEqual(usd("$1.50ea CAD - $2.50ea"), [], "$1.50ea CAD - $2.50ea")
+        XCTAssertEqual(usd("$1.50ea (CAD) – $2.50ea"), [], "$1.50ea (CAD) – $2.50ea")
+        XCTAssertEqual(usd("$1.50ea cad to $2.50ea"), [], "$1.50ea cad to $2.50ea")
+        XCTAssertEqual(usd("CAD 1.50ea to $2.50ea"), [], "CAD 1.50ea to $2.50ea")
+        XCTAssertEqual(usd("C$1.50ea to $2.50ea"), [], "C$1.50ea to $2.50ea")
+        XCTAssertEqual(usd("$5 to $6 to $7 CAD"), [], "$5 to $6 to $7 CAD")
+        XCTAssertEqual(usd("$1.50 MXN to $2.50"), [], "$1.50 MXN to $2.50")
+        XCTAssertEqual(usd("$5 - CAD"), [], "$5 - CAD")
+        XCTAssertEqual(usd("$5 plus tax CAD"), [], "$5 plus tax CAD")
+        XCTAssertEqual(usd("$5 and $10 CAD"), [], "$5 and $10 CAD")
+        XCTAssertEqual(usd("$5/ea-10/ea CAD"), [], "$5/ea-10/ea CAD")
+        XCTAssertEqual(usd("$34.99 CAN"), [], "$34.99 CAN")
+        XCTAssertEqual(usd("CAN$5.99"), [], "CAN$5.99")
+        XCTAssertEqual(usd("RD$500"), [], "RD$500")
+        XCTAssertEqual(usd("CDN $5"), [], "CDN $5")
+        XCTAssertEqual(usd("$5 - CAD 7"), [], "$5 - CAD 7")
+        XCTAssertEqual(usd("$5 to CAD 7"), [], "$5 to CAD 7")
+        XCTAssertEqual(usd("$5-C$7"), [], "$5-C$7")
+        XCTAssertEqual(usd("CAD $5, $10"), [], "CAD $5, $10")
+        XCTAssertEqual(usd("CAD: $5 / $10"), [], "CAD: $5 / $10")
+        XCTAssertEqual(usd("$5 - CAD$"), [], "$5 - CAD$")
+        XCTAssertEqual(usd("C$5ea to $10"), [], "C$5ea to $10")
+        XCTAssertEqual(usd("C$5/mo - $10/mo"), [], "C$5/mo - $10/mo")
+        XCTAssertEqual(usd("CAD 5 to $10"), [], "CAD 5 to $10")
+        XCTAssertEqual(usd("CAD 5ea - $10"), [], "CAD 5ea - $10")
+        XCTAssertEqual(usd("MXN 5 - $10"), [], "MXN 5 - $10")
+        XCTAssertEqual(usd("MX$5 - $10"), [], "MX$5 - $10")
+        XCTAssertEqual(usd("HK$5 each to $10 each"), [], "HK$5 each to $10 each")
+        XCTAssertEqual(usd("5 CAD - $10"), [], "5 CAD - $10")
+        XCTAssertEqual(usd("5 (CAD) to $10"), [], "5 (CAD) to $10")
+        XCTAssertEqual(usd("CAD$5ea - $10"), [], "CAD$5ea - $10")
+        XCTAssertEqual(usd("$1,200 CAD; $4.50"), [], "$1,200 CAD; $4.50")
+        XCTAssertEqual(usd("$1.50ea to $2.50ea"), [1.5, 2.5], "$1.50ea to $2.50ea")
+        XCTAssertEqual(usd("$1.50ea USD"), [1.5], "$1.50ea USD")
+        XCTAssertEqual(usd("$1.50ea - $2.50ea"), [1.5, 2.5], "$1.50ea - $2.50ea")
+        XCTAssertEqual(usd("$1.50ea (USD)"), [1.5], "$1.50ea (USD)")
+        XCTAssertEqual(usd("$1.50ea USD to $2.50ea USD"), [1.5, 2.5], "$1.50ea USD to $2.50ea USD")
+        XCTAssertEqual(usd("$24.99 US / $34.99 CAN"), [24.99], "$24.99 US / $34.99 CAN")
+        XCTAssertEqual(usd("100 CAD = $73.12"), [73.12], "100 CAD = $73.12")
+        XCTAssertEqual(usd("$73.12 (C$100)"), [73.12], "$73.12 (C$100)")
+        XCTAssertEqual(usd("CAD to USD: $73.12"), [73.12], "CAD to USD: $73.12")
+        XCTAssertEqual(usd("$100 USD to CAD"), [100.0], "$100 USD to CAD")
+        XCTAssertEqual(usd("US$5 • CAD 7"), [5.0], "US$5 • CAD 7")
+        XCTAssertEqual(usd("$5 • CAD 7"), [5.0], "$5 • CAD 7")
+        XCTAssertEqual(usd("$10, CAD $12"), [10.0], "$10, CAD $12")
+        XCTAssertEqual(usd("($10), GBP £12"), [10.0], "($10), GBP £12")
+        XCTAssertEqual(usd("CAD$12, $10"), [10.0], "CAD$12, $10")
+        XCTAssertEqual(usd("1,300 CAD; $4.50"), [4.5], "1,300 CAD; $4.50")
+        XCTAssertEqual(usd("$5 can"), [5.0], "$5 can")
+        XCTAssertEqual(usd("$5 AutoCAD"), [5.0], "$5 AutoCAD")
+        XCTAssertEqual(usd("Hills Cop • $5"), [5.0], "Hills Cop • $5")
+        XCTAssertEqual(usd("Vitamin J $5"), [5.0], "Vitamin J $5")
+    }
+
+    // Issue #4: each separator, with the code after either end of a range.
+    func testEachSeparatorAndEitherEndOfARangeCarriesAnotherCurrency() {
+        let seps = [" ", " - ", "-", " – ", " • ", " · ", " / ", ", ", "; ", " | ", ": ", " = ", " ("]
+        let marks = ["CAD", "AUD", "MXN", "CDN", "C$", "CA$", "A$", "MX$"]
+        for unit in ["", " each", "ea", "each", "/ea"] {
+            for sep in seps {
+                func lines(_ mark: String) -> [String] {
+                    let tag = sep + mark + (sep == " (" ? ")" : ""), a = "$5" + unit, b = "$6" + unit
+                    return [a + tag, a + tag + " to " + b, a + " to " + b + tag, a + tag + " - " + b, a + " - " + b + tag]
+                }
+                for mark in marks { for line in lines(mark) { XCTAssertEqual(usd(line), [], line) } }
+                for (i, line) in lines("USD").enumerated() { XCTAssertEqual(usd(line), i == 0 ? [5] : [5, 6], line) }
+            }
+        }
+    }
+
     // Issue #4: half of a split or foreign number is not a price.
     func testHalfOfASplitOrForeignNumberIsNotAPrice() {
         XCTAssertEqual(usd("$12 .99"), [], "$12 .99")

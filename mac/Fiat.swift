@@ -90,9 +90,49 @@ extension Reader {
         let word = (near as NSString).substring(with:hit.range(at:1)).uppercased()
         return currencyCodes.contains(word) && !codeWords.contains(word) && code(word) != currency
     }
+    // Another currency on the line makes each plain "$" on it doubtful: "$1.50ea - CAD", "$5ea CAD to $6ea", "(C$) $5".
+    // Not if that currency has its own amount and is not the end of a range: "100 CAD = $73", "$73 (C$100)", but "$5 - CAD 7".
+    // Codes that can be words count in capitals only.
+    // The same rules are in LensCore.
+    private static let otherCurrency = #"(?:(?i:AUD|BBD|BMD|BSD|BZD|CAD|FJD|GYD|HKD|JMD|KYD|LRD|NAD|NZD|SGD|SRD|TTD|TWD|XCD|MXN|ARS|CLP|DOP|UYU|BRL|CNY|EUR|GBP|JPY|CHF|CDN)|COP|BND|SBD|SEK|NOK|DKK|PLN|CZK|HUF|INR|IDR|KRW|MYR|PHP|THB|VND|ZAR|ILS|AED|SAR|RUB|UAH|NGN|PKR|EGP)(?![A-Za-z])"#
+    private static let otherSign = #"(?:[ACJRS]|AU|BZ|CA|CAN|CDN|CN|EC|HK|MX|NT|NZ|RD|SG|TT)\$"#
+    private static let amountText = #"(?:[0-9][0-9.,]*|\.[0-9]{1,2})(?:\h{0,2}(?i:thousand|million|billion|trillion|bn|[mt]n|mm|[kmbt]))?"#
+    private static let signed = #"\$\h?"# + amountText
+    private static let joiner = #"\h*(?:[-\u2010-\u2015\u2212~]|(?i:to))\h*"#
+    private static let perUnit = #"(?:\h*(?i:(?:/|per\h)\h*(?:[0-9]{1,4}\h?)?[a-z]{1,8}|ea|each|off)(?![A-Za-z])\.?(?:\h*,)?)?"#
+    private static let otherOnLine = try! NSRegularExpression(pattern:#"(?:^\h*|[^A-Za-z0-9\h]\h*|[A-Za-z]\h+|"# + signed + #"\h*)(?:"# +
+        otherCurrency + #"(?!(?:\h*:)?\h*[-−+]?[$€£¥￥]?\h?\.?[0-9])|"# + otherSign + #"(?!\h?[0-9.]))|"# +
+        signed + perUnit + joiner + "(?:" + otherCurrency + "|" + otherSign + ")")
+    // "CAD $5, $10": the code before the first price counts for the next ones too.
+    private static let otherList = try! NSRegularExpression(pattern:#"(?:^\h*|[^A-Za-z0-9\h]\h*|[A-Za-z]\h+)"# + otherCurrency + #"(?:\h+|\h*:\h*)[-−+]?\$\h?\.?[0-9]"#)
+    // "CAD 5 - $10", "MX$5 to $10", "5 CAD - $10": the first end of a range names the currency.
+    private static let rangeFrom = try! NSRegularExpression(pattern:"(?:(?:^|[^A-Za-z])(?:" + otherCurrency + #"(?:\h*:)?\h*\$?|"# + otherSign + #")\h?"# + amountText + perUnit + "|" +
+        amountText + perUnit + #"\h{0,3}[(\[]?"# + otherCurrency + perUnit + #")[)\]]?"# + joiner + "$")
+    // "$10–1200 (MXN) -$4.50": the code belongs to the finished range before it, so the dash after it is a sign.
+    private static let rangeCode = #"(?<=[0-9])\h?[-\u2010-\u2015\u2212]\h?[0-9][0-9.,'’\h]{0,16}[(\[]?"# + otherCurrency + #"[)\]]?"#
+    private static let rangeCodes = try! NSRegularExpression(pattern:rangeCode)
+    private static let rangeDone = try! NSRegularExpression(pattern:rangeCode + #"\h{1,3}[-−+]$"#)
+    // A price that touches its unit gets a label only if the line has no other currency at all.
+    private static let otherAnywhere = try! NSRegularExpression(pattern:"(?:^|[^A-Za-z])(?:" + otherCurrency + "|" + otherSign + ")")
+    private static let touchesUnit = try! NSRegularExpression(pattern:#"^(?i:ea|each|off)(?![A-Za-z])"#)
+    // "$34.99 CAN" is a book price. "$5 can" is a drink.
+    private static let canAfter = try! NSRegularExpression(pattern:"^" + perUnit + #"(?:\h|[(\[]){0,3}CAN(?![A-Za-z])"#)
+    // The price itself says US dollars: "$5ea (USD)", "$24.99 US", "USD: $5".
+    private static let ownAfter = try! NSRegularExpression(pattern:"^" + perUnit + #"\h{0,3}[(\[]?\h{0,3}(?:(?i:USD)|US)(?![A-Za-z])"#)
+    private static let ownBefore = try! NSRegularExpression(pattern:#"(?:^|[^A-Za-z])(?:(?i:USD)|US)\h{0,3}[)\]]?\h{0,3}:?\h{0,3}$"#)
+    private static let afterPrice = try! NSRegularExpression(pattern:signed + perUnit + #"[\h,;:=|/•·)(\]\[\u2010-\u2015-]*$"#)
+    private static let separatorEnd = try! NSRegularExpression(pattern:#"[,;:=|/•·)(\]\[\u2010-\u2015-]\h*$"#)
+    private static func has(_ rule:NSRegularExpression, _ s:String) -> Bool {
+        rule.firstMatch(in:s,range:NSRange(s.startIndex...,in:s)) != nil
+    }
+    private static func otherDollar(_ before:String, _ after:String, onLine:Bool, anywhere:Bool) -> Bool {
+        let near = String(after.prefix(64)), left = String(before.suffix(64))
+        if has(ownAfter,near) || has(ownBefore,left) {return false}
+        return onLine || (has(rangeFrom,left) && !has(rangeDone,left)) || (anywhere && has(touchesUnit,near)) || has(canAfter,near)
+    }
     static func matches(_ text:String) -> [MoneyMatch] {
         guard text.utf16.count < 8192, text.contains(where:{$0.isNumber}) else {return []}
-        guard text.contains(where:{"tT([,:：;|/\u{00B7}-\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}".contains($0)}) else {return scanMoney(text, excluding:[])}
+        guard text.contains(where:{"tT([,:：;|/\u{00B7}-\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}".contains($0)}) else {return scanMoney(text, raw:text, excluding:[])}
         let mutable = NSMutableString(string:text)
         var qualifiers = [NSRange]()
         for hit in qualified.matches(in:text,range:NSRange(text.startIndex...,in:text)) {
@@ -111,7 +151,9 @@ extension Reader {
             }
         }
         // "$5-to-$10" is "$5 to $10". The length stays the same, so each position does too.
-        mutable.replaceOccurrences(of:#"[-\u2010-\u2015]to[-\u2010-\u2015]"#,with:" to ",options:[.regularExpression,.caseInsensitive],range:NSRange(location:0,length:mutable.length))
+        let to = #"[-\u2010-\u2015]to[-\u2010-\u2015]"#
+        let raw = text.replacingOccurrences(of:to,with:" to ",options:[.regularExpression,.caseInsensitive])
+        mutable.replaceOccurrences(of:to,with:" to ",options:[.regularExpression,.caseInsensitive],range:NSRange(location:0,length:mutable.length))
         let normalized = mutable as String
         let exclusions = priceRange.matches(in:normalized,range:NSRange(normalized.startIndex...,in:normalized)).compactMap { hit -> NSRange? in
             // Never infer the missing unit on a bare endpoint. Two explicit
@@ -144,7 +186,7 @@ extension Reader {
             }
             return nil
         }
-        let hits = scanMoney(normalized, excluding:exclusions)
+        let hits = scanMoney(normalized, raw:raw, excluding:exclusions)
         if normalized == text {return hits}
         return hits.compactMap { value,span,unit in
             var box = NSRange(span,in:normalized)
@@ -229,18 +271,18 @@ extension Reader {
     private static let codeContext = try! NSRegularExpression(pattern:#"(?i)(?:\b(?:echo|printf|select|argv)\h+(?:\$[0-9]+\h*,\h*)*|=\h*(?:sum|avg|count|min|max)\h*\([^)]*|\$[0-9]+\h*[+:*/=]\h*)$"#)
     private static let mathNext = try! NSRegularExpression(pattern:#"^\h*[+:*/=]\h*\$[0-9]"#)
     private static func nonPrice(_ before:String, _ digits:String, _ after:String, suffixOnly:Bool, cad:Bool) -> Bool {
-        func has(_ rule:NSRegularExpression,_ value:String) -> Bool {
-            rule.firstMatch(in:value,range:NSRange(value.startIndex...,in:value)) != nil
-        }
         if has(joinedRight,after) || (suffixOnly && has(joinedLeft,before)) || has(nonMoneyUnit,after) {return true}
         if has(idContext,before) || has(codeContext,before) || has(mathNext,after) {return true}
         if has(orderContext,before) && (suffixOnly || (digits.count >= 4 && digits.allSatisfy({$0.isNumber}))) {return true}
         if cad && after.range(of:#"(?i)^\h*(?:drawing|design|software|file|model)\b"#,options:.regularExpression) != nil {return true}
         return false
     }
-    private static func scanMoney(_ text:String, excluding exclusions:[NSRange]) -> [MoneyMatch] {
+    private static func scanMoney(_ text:String, raw:String, excluding exclusions:[NSRange]) -> [MoneyMatch] {
         let src = text as NSString
         let hasNotes = text.contains("(") || text.contains("[")
+        let line = rangeCodes.stringByReplacingMatches(in:raw,range:NSRange(raw.startIndex...,in:raw),withTemplate:"-0")
+        let onLine = has(otherOnLine,line), anywhere = has(otherAnywhere,raw)
+        let list = otherList.firstMatch(in:raw,range:NSRange(location:0,length:src.length))?.range.location ?? src.length
         var result:[MoneyMatch] = []
         var consumed = 0
         for token in numeric.matches(in:text,range:NSRange(location:0,length:src.length)) {
@@ -322,9 +364,16 @@ extension Reader {
             }
             if after.range(of:#"(?i)^\h*(?:[%％]|kr\b|CDN\b|CR\b|DR\b)"#,options:.regularExpression) != nil {continue}
             if tail == nil && otherCurrencyAfterUnit(after,currency) {continue}
+            let doubtful = head == "$" && tail == nil && otherDollar(before,after,onLine:onLine || list < digits.location,anywhere:anywhere)
             if tail == nil && after.range(of:#"^,?\h+[0-9]{3}(?![0-9%％])"#,options:.regularExpression) != nil {continue}
             if after.range(of:#"^(?:\h*\.\h*[0-9]|\h*,[0-9]|(?!(?i:ea|each|off)(?![\p{L}\p{N}_]))[\p{L}\p{N}_])|^\h*(?i:hundred|lakhs?|crores?)\b"#,options:.regularExpression) != nil {continue}
-            let innerNegative = (pre?.range(at:2).length ?? 0) > 0 || head?.contains("-") == true || head?.contains("−") == true
+            // "$5ea USD - $6ea" is a range, and the code belongs to its first price. "$5, USD - $6" can be two things.
+            var rangeEnd = false
+            if let head, head.range(of:#"^[A-Za-z]{3}\h+[-−]\h+[$€£¥￥]$"#,options:.regularExpression) != nil, has(afterPrice,String(before.suffix(64))) {
+                guard currency == .usd, !has(separatorEnd,before) else {continue}
+                rangeEnd = true;start += head.utf16.count-1
+            }
+            let innerNegative = !rangeEnd && ((pre?.range(at:2).length ?? 0) > 0 || head?.contains("-") == true || head?.contains("−") == true)
             var negative = innerNegative
             // A terminal receipt sign is different from a separator or from
             // the signed start of the next item ("$12.00 −$2.00").
@@ -364,6 +413,8 @@ extension Reader {
                 }
             }
             if hasNotes && annotated(src,from:consumed,start:start,finish:finish) {consumed=finish;continue}
+            // "(-$10) CAD" has found its currency by now.
+            if doubtful && currency == .usd {continue}
             guard amount.isFinite,let span=Range(NSRange(location:start,length:finish-start),in:text) else {continue}
             result.append((negative ? -amount:amount,span,currency));consumed=finish
         }
