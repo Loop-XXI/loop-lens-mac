@@ -59,33 +59,92 @@ public struct Hit: Equatable, Sendable {
 public enum LensCore {
     private static let mult: [String: Double] = [
         "k": 1e3, "thousand": 1e3,
-        "m": 1e6, "mm": 1e6, "million": 1e6,
+        "m": 1e6, "mm": 1e6, "mn": 1e6, "million": 1e6,
         "b": 1e9, "bn": 1e9, "billion": 1e9,
-        "t": 1e12, "trillion": 1e12,
+        "t": 1e12, "tn": 1e12, "trillion": 1e12,
     ]
-    private static let num = #"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?"#
+    private static let num = #"([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.([0-9]{1,2}))?"#
 
-    // A letter multiplier must touch the number: "$25 M" is a price and a size, "$19.99 T-Shirt" is not trillions.
-    // A word multiplier may follow one space, in any letter case: "$8 Billion", "$2.5 bn".
+    // Written out, because \s, \d and \b do not mean the same thing in JavaScript, Java and ICU.
+    private static let h = #"[ \t\u00A0\u2007\u2009\u202F]"#
+    private static let dash = #"[-\u2010-\u2015\u2212]"#
+    private static let letters = #"[A-Za-z0-9_\u00C0-\u024F]"#
+    private static let ends = "(?![A-Za-z])"
+
     private static func anyCase(_ word: String) -> String {
-        word.map { c in c.isASCII && c.isLowercase ? "[\(c)\(c.uppercased())]" : String(c) }.joined()
+        word.map { "[\($0.lowercased())\($0.uppercased())]" }.joined()
     }
 
+    private static func words(_ list: [String]) -> String {
+        "(?:" + list.map { anyCase($0) }.joined(separator: "|") + ")"
+    }
+
+    // A letter multiplier must touch the number: "$25 M" is a price and a size, "$19.99 T-Shirt" is not trillions.
+    // A word multiplier may follow a space, in any letter case: "$8 Billion", "$2.5 bn".
+    // "12 TN" in capitals is a state, not trillions.
     private static let letterSuf = "(k|K|m|M|mm|MM|b|B|t|T)"
-    private static let wordSuf =
-        "(" + ["thousand", "million", "billion", "trillion", "bn"].map { anyCase($0) }.joined(separator: "|") + ")"
-    private static let suf = "(?:" + letterSuf + #"|\s?"# + wordSuf + ")?"
+    private static let wordSuf = "(" + words(["thousand", "million", "billion", "trillion", "bn"]) + "|[mMtT]n)"
+    private static let suf = "(?:" + letterSuf + "|" + h + "{0,2}" + wordSuf + ")?"
 
-    // $1,299.99  $15k  $1.2M  US$40  USD 12.50  12.50 USD  § (a common misread of $)
-    private static let re: NSRegularExpression = {
-        let pattern = #"(?:US\s?\$|\$|§|USD\s?)\s?"# + num + suf + #"(?![\w.,]\d)\b"#
-            + "|" + num + #"\s?USD\b"#
-        // The pattern is a constant. A failure here is a programming error.
-        return try! NSRegularExpression(pattern: pattern)
-    }()
+    // The amount ends here, or touches a unit: "$1.50ea", "$20OFF".
+    private static let end = "(?:(?!" + letters + ")|(?=" + words(["ea", "each", "off"]) + ends + "))(?![.,][0-9])"
+    private static let usdCode = anyCase("usd")
 
-    private static func value(_ intPart: String, _ dec: String?, _ suf: String?) -> Double {
-        let digits = intPart.replacingOccurrences(of: ",", with: "") + (dec.map { "." + $0 } ?? "")
+    // The patterns are constants. A failure here is a programming error.
+    private static func regex(_ pattern: String) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: pattern)
+    }
+
+    // $1,299.99  $15k  $1.2M  $.99  US$40  USD 12.50  12.50 USD  § (a common misread of $)
+    private static let re = regex(
+        "(?:US" + h + #"?\$|\$|§|"# + usdCode + h + "?)" + h + "?(?:" + num + #"|\.([0-9]{1,2}))"# + suf + end
+            + "|" + num + h + "?" + usdCode + "(?!" + letters + ")")
+
+    // The text beside a match can show that it is not a plain US dollar amount.
+    // Then there is no label: a missing label is better than a wrong one.
+    private static let code = words([
+        "AUD", "BBD", "BMD", "BSD", "BZD", "CAD", "FJD", "GYD", "HKD", "JMD", "KYD", "LRD",
+        "NAD", "NZD", "SGD", "SRD", "TTD", "TWD", "XCD", "MXN", "ARS", "CLP", "COP", "DOP",
+        "UYU", "BRL", "CNY", "EUR", "GBP", "JPY", "CHF",
+    ])
+    private static let notUsdBefore = regex(
+        "(?:^|[^A-Za-z])(?:[ACRS]|(?:AU|CA|CN|HK|MX|NT|NZ|SG)" + h + "?|" + code + h + "*:?" + h + "*)$")
+    private static let notUsdAfter = regex(
+        "^(?:" + h + "*" + dash + h + #"*\$"# + h + "?[0-9][0-9.,]*[kKmMbBtT]?)?" + h + #"*[(\[]?"# + h + "*" + code + ends)
+    // "$19.99T-Shirt" and "$3M&Ms": the letter starts the next word. "$20M-a-year" and "$2M-US$3M" do not.
+    private static let nextWord = regex(
+        #"^(?:[-\u2010\u2011]|&)(?!(?:an?|per|plus)"# + ends + #"|[A-Z]{1,3}\$)[A-Za-z]"#)
+    // "$12 .99" is one split price.
+    private static let splitCents = regex("^" + h + #"*(?:\."# + h + "*|,)[0-9]")
+    // "$1 000" and "$1’000" are one thousand. "$5 100% cotton" is five.
+    private static let moreDigits = regex("^(?:" + h + "|['’])[0-9]{3}(?![0-9%])")
+    // "$5-10k": the unit of the first number is not known. "$10 - 20% off" is ten.
+    private static let bareRange = regex(
+        "^" + h + "*(?:" + dash + "|" + h + anyCase("to") + h + ")" + h + "*[0-9]+(?![0-9]|" + h + "?%)")
+    private static let otherScale = regex(
+        "^" + h + "*" + words(["hundred", "lakh", "lakhs", "crore", "crores"]) + ends)
+    // Before "12 USD": the rest of a number ("1.234,56 USD", "1 234 USD"), a range, or another sign or word.
+    private static let partBefore = regex(
+        "(?:[0-9](?:[.,'’:/]|" + h + "+|" + h + "*" + dash + h + "*)|[$€£¥]" + h + "*|" + letters + ")$")
+    private static let usFirst = regex("^[Uu]")
+    private static let letterLast = regex("[A-Za-z]$")
+
+    /// `group` returns the text of a capture group of `re`.
+    private static func plainDollars(_ raw: String, _ group: (Int) -> String?, _ before: String, _ after: String) -> Bool {
+        func has(_ rule: NSRegularExpression, _ s: String) -> Bool {
+            rule.firstMatch(in: s, options: [], range: NSRange(location: 0, length: s.utf16.count)) != nil
+        }
+        if group(6) != nil { return !has(partBefore, before) }
+        if has(has(usFirst, raw) ? letterLast : notUsdBefore, before) { return false }
+        let cents = group(2) != nil || group(3) != nil
+        let scale = group(4) != nil || group(5) != nil
+        if group(4) != nil && has(nextWord, after) { return false }
+        if !cents && !scale && (has(splitCents, after) || ((group(1) ?? "").count <= 3 && has(moreDigits, after))) { return false }
+        return !has(bareRange, after) && !has(otherScale, after) && !has(notUsdAfter, after)
+    }
+
+    private static func value(_ intPart: String?, _ dec: String?, _ suf: String?) -> Double {
+        let digits = (intPart ?? "0").replacingOccurrences(of: ",", with: "") + (dec.map { "." + $0 } ?? "")
         var v = Double(digits) ?? Double.nan
         if let suf = suf { v *= mult[suf.lowercased()] ?? 1 }
         return v
@@ -99,17 +158,14 @@ public enum LensCore {
                 let r = m.range(at: i)
                 return r.location == NSNotFound ? nil : ns.substring(with: r)
             }
-            let usd: Double
-            if let intPart = group(1) {
-                usd = value(intPart, group(2), group(3) ?? group(4))
-            } else if let intPart = group(5) {
-                usd = value(intPart, group(6), nil)
-            } else {
-                continue
-            }
+            let end = m.range.location + m.range.length
+            let raw = ns.substring(with: m.range)
+            guard plainDollars(raw, group, ns.substring(to: m.range.location), ns.substring(from: end)) else { continue }
+            let usd = group(6) != nil
+                ? value(group(6), group(7), nil)
+                : value(group(1), group(2) ?? group(3), group(4) ?? group(5))
             guard usd.isFinite, usd > 0 else { continue }
-            let raw = ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)
-            out.append(Amount(start: m.range.location, end: m.range.location + m.range.length, raw: raw, usd: usd))
+            out.append(Amount(start: m.range.location, end: end, raw: raw.trimmingCharacters(in: .whitespaces), usd: usd))
         }
         return out
     }

@@ -45,6 +45,110 @@ final class LensCoreTests: XCTestCase {
         XCTAssertEqual(usd("$5 millionaire tips"), [5.0])
     }
 
+    // Issue #4: a letter that starts the next word is not a multiplier.
+    func testALetterThatStartsTheNextWordIsNotAMultiplier() {
+        XCTAssertEqual(usd("$19.99T-Shirt"), [], "$19.99T-Shirt")
+        XCTAssertEqual(usd("$3M&Ms"), [], "$3M&Ms")
+        XCTAssertEqual(usd("$10K-Cup pods"), [], "$10K-Cup pods")
+        XCTAssertEqual(usd("$5B-side"), [], "$5B-side")
+        XCTAssertEqual(usd("$20M-a-year deal"), [20000000.0], "$20M-a-year deal")
+        XCTAssertEqual(usd("$1M-plus homes"), [1000000.0], "$1M-plus homes")
+        XCTAssertEqual(usd("$2B-$3B"), [2000000000.0, 3000000000.0], "$2B-$3B")
+        XCTAssertEqual(usd("$10K+"), [10000.0], "$10K+")
+        XCTAssertEqual(usd("$5M/year"), [5000000.0], "$5M/year")
+        XCTAssertEqual(usd("$1.2M - $1.5M"), [1200000.0, 1500000.0], "$1.2M - $1.5M")
+    }
+
+    // Issue #4: mn, tn and a wide space still scale the amount.
+    func testMnTnAndAWideSpaceStillScaleTheAmount() {
+        XCTAssertEqual(usd("$1.2 mn"), [1200000.0], "$1.2 mn")
+        XCTAssertEqual(usd("$1.2mn"), [1200000.0], "$1.2mn")
+        XCTAssertEqual(usd("$3 Mn"), [3000000.0], "$3 Mn")
+        XCTAssertEqual(usd("$2tn"), [2000000000000.0], "$2tn")
+        XCTAssertEqual(usd("$2 tn"), [2000000000000.0], "$2 tn")
+        XCTAssertEqual(usd("$1.5  million"), [1500000.0], "$1.5  million")
+        XCTAssertEqual(usd("$5\u{A0}million"), [5000000.0], "$5\u{A0}million")
+        XCTAssertEqual(usd("$5\u{202F}billion"), [5000000000.0], "$5\u{202F}billion")
+        XCTAssertEqual(usd("Memphis TN $12"), [12.0], "Memphis TN $12")
+        XCTAssertEqual(usd("$12 TN"), [12.0], "$12 TN")
+        XCTAssertEqual(usd("$5 hundred"), [], "$5 hundred")
+        XCTAssertEqual(usd("$3 lakh"), [], "$3 lakh")
+        XCTAssertEqual(usd("$2 crore"), [], "$2 crore")
+    }
+
+    // Issue #4: cents without dollars, and prices that touch a unit.
+    func testCentsWithoutDollarsAndPricesThatTouchAUnit() {
+        XCTAssertEqual(usd("$.99"), [0.99], "$.99")
+        XCTAssertEqual(usd("$ .50"), [0.5], "$ .50")
+        XCTAssertEqual(usd("$.5M"), [500000.0], "$.5M")
+        XCTAssertEqual(usd("$.995"), [], "$.995")
+        XCTAssertEqual(usd("$1.50ea"), [1.5], "$1.50ea")
+        XCTAssertEqual(usd("$5each"), [5.0], "$5each")
+        XCTAssertEqual(usd("$20OFF"), [20.0], "$20OFF")
+        XCTAssertEqual(usd("$5easy"), [], "$5easy")
+    }
+
+    // Issue #4: half of a split or foreign number is not a price.
+    func testHalfOfASplitOrForeignNumberIsNotAPrice() {
+        XCTAssertEqual(usd("$12 .99"), [], "$12 .99")
+        XCTAssertEqual(usd("$ 1,299 .99"), [], "$ 1,299 .99")
+        XCTAssertEqual(usd("$12. 99"), [], "$12. 99")
+        XCTAssertEqual(usd("$12.50. 3 left"), [12.5], "$12.50. 3 left")
+        XCTAssertEqual(usd("$12, 3 left"), [12.0], "$12, 3 left")
+        XCTAssertEqual(usd("$1 000"), [], "$1 000")
+        XCTAssertEqual(usd("$1 234 567"), [], "$1 234 567")
+        XCTAssertEqual(usd("$1’000"), [], "$1’000")
+        XCTAssertEqual(usd("$1'000"), [], "$1'000")
+        XCTAssertEqual(usd("$5 100% cotton"), [5.0], "$5 100% cotton")
+        XCTAssertEqual(usd("$1.234,56"), [], "$1.234,56")
+        XCTAssertEqual(usd("1.234,56 USD"), [], "1.234,56 USD")
+        XCTAssertEqual(usd("12,50 USD"), [], "12,50 USD")
+        XCTAssertEqual(usd("1 234 USD"), [], "1 234 USD")
+        XCTAssertEqual(usd("12.50 usd"), [12.5], "12.50 usd")
+        XCTAssertEqual(usd("usd 12.50"), [12.5], "usd 12.50")
+    }
+
+    // Issue #4: a range with one currency sign has no single price.
+    func testARangeWithOneCurrencySignHasNoSinglePrice() {
+        XCTAssertEqual(usd("$5-10"), [], "$5-10")
+        XCTAssertEqual(usd("$5–10k"), [], "$5–10k")
+        XCTAssertEqual(usd("$1-2M"), [], "$1-2M")
+        XCTAssertEqual(usd("$19.99-24.99"), [], "$19.99-24.99")
+        XCTAssertEqual(usd("$5 to 10"), [], "$5 to 10")
+        XCTAssertEqual(usd("5-10 USD"), [], "5-10 USD")
+        XCTAssertEqual(usd("$5-$10"), [5.0, 10.0], "$5-$10")
+        XCTAssertEqual(usd("$19.99 – $24.99"), [19.99, 24.99], "$19.99 – $24.99")
+        XCTAssertEqual(usd("$5 to $10"), [5.0, 10.0], "$5 to $10")
+    }
+
+    // Issue #4: other dollars are not US dollars.
+    func testOtherDollarsAreNotUSDollars() {
+        XCTAssertEqual(usd("C$10"), [], "C$10")
+        XCTAssertEqual(usd("CA$10"), [], "CA$10")
+        XCTAssertEqual(usd("A$10"), [], "A$10")
+        XCTAssertEqual(usd("AU$10"), [], "AU$10")
+        XCTAssertEqual(usd("NZ$10"), [], "NZ$10")
+        XCTAssertEqual(usd("HK$10"), [], "HK$10")
+        XCTAssertEqual(usd("S$10"), [], "S$10")
+        XCTAssertEqual(usd("R$10"), [], "R$10")
+        XCTAssertEqual(usd("MX$10"), [], "MX$10")
+        XCTAssertEqual(usd("NT$10"), [], "NT$10")
+        XCTAssertEqual(usd("CAD $10"), [], "CAD $10")
+        XCTAssertEqual(usd("CAD: $10"), [], "CAD: $10")
+        XCTAssertEqual(usd("$10 CAD"), [], "$10 CAD")
+        XCTAssertEqual(usd("$10 cad"), [], "$10 cad")
+        XCTAssertEqual(usd("$10 (CAD)"), [], "$10 (CAD)")
+        XCTAssertEqual(usd("$10 MXN"), [], "$10 MXN")
+        XCTAssertEqual(usd("$10-$20 MXN"), [], "$10-$20 MXN")
+        XCTAssertEqual(usd("€10 USD"), [], "€10 USD")
+        XCTAssertEqual(usd("US$10"), [10.0], "US$10")
+        XCTAssertEqual(usd("US $10"), [10.0], "US $10")
+        XCTAssertEqual(usd("USD $10"), [10.0], "USD $10")
+        XCTAssertEqual(usd("$10 USD"), [10.0], "$10 USD")
+        XCTAssertEqual(usd("VITAMIN C $10"), [10.0], "VITAMIN C $10")
+        XCTAssertEqual(usd("$10 cadence"), [10.0], "$10 cadence")
+    }
+
     // Issue #4. The unit changes where the rounded number does.
     func testSatsShortChangesUnitAtTheRoundingEdge() {
         XCTAssertEqual(LensCore.satsShort(999_499), "999k sats")
