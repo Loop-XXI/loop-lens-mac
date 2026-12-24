@@ -39,10 +39,12 @@ done
 # The file is public. It must not carry a folder or user name of the build Mac.
 if strings -a - "$app/Contents/MacOS/LoopLens" | grep -E "/Users/|/private/|/var/folders|$(id -un)"; then echo 'The app holds a local path.' >&2; exit 1; fi
 
-# File times come from the commit, so they do not change the checksum.
+# Times come from the commit. Modes, order and entry data are fixed, so the folder, group and umask of
+# the build Mac do not change the checksum.
+chmod -R u=rwX,go=rX "$app"; find "$app" -type f ! -path "$app/Contents/MacOS/*" -exec chmod 644 {} +
 when=$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M.%S --format=%cd)
 find "$app" -exec env TZ=UTC touch -h -t "$when" {} +
-(cd "$work" && TZ=UTC ditto -c -k --norsrc --noextattr --keepParent 'Loop Lens.app' "$out/Loop-Lens-Mac.zip")
+(cd "$work" && find 'Loop Lens.app' | LC_ALL=C sort | TZ=UTC zip -X -q "$out/Loop-Lens-Mac.zip" -@)
 (cd "$out" && shasum -a 256 Loop-Lens-Mac.zip > SHA256SUMS.txt)
 printf 'Loop Lens %s (%s), commit %s\n' "$version" "$build" "$(git rev-parse HEAD)"
 cat "$out/SHA256SUMS.txt"
