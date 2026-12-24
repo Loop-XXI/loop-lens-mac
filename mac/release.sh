@@ -2,8 +2,10 @@
 # Build the release app for Apple silicon and Intel, zip it and write checksums.
 # It signs ad hoc. It does not install, launch, upload or publish anything.
 # To check a zip, build the same commit with the same toolchain and compare checksums.
-# The compiler does not always lay out one large function of the Intel half in the same way. In about 1 of 20
-# builds the zip has another checksum. If yours differs, build once more before you suspect the source.
+# The Swift compiler does not always give the same machine code for the same source. This can happen in
+# either processor half: 1 of 40 arm64 and 3 of 40 x86_64 test compiles differed in a few functions.
+# If the zip differs, compare the two halves with PROCESSORS.txt, then build again. Suspect the source only
+# if the same half differs each time.
 set -euo pipefail
 out=${1:?Specify a new output folder}
 [[ ! -e $out ]] || { echo 'Use a new output folder.' >&2; exit 1; }
@@ -48,5 +50,10 @@ when=$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M.%S --format=%cd)
 find "$app" -exec env TZ=UTC touch -h -t "$when" {} +
 (cd "$work" && find 'Loop Lens.app' | LC_ALL=C sort | TZ=UTC zip -X -q "$out/Loop-Lens-Mac.zip" -@)
 (cd "$out" && shasum -a 256 Loop-Lens-Mac.zip > SHA256SUMS.txt)
+# The same values come from the app in a zip: lipo LoopLens -thin arm64 -output a; shasum -a 256 a
+for arch in arm64 x86_64; do
+  lipo "$app/Contents/MacOS/LoopLens" -thin "$arch" -output "$work/$arch.half"
+  printf '%s  %s\n' "$(shasum -a 256 < "$work/$arch.half" | cut -d' ' -f1)" "$arch"
+done > "$out/PROCESSORS.txt"
 printf 'Loop Lens %s (%s), commit %s\n' "$version" "$build" "$(git rev-parse HEAD)"
-cat "$out/SHA256SUMS.txt"
+cat "$out/SHA256SUMS.txt" "$out/PROCESSORS.txt"
