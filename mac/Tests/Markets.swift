@@ -34,7 +34,8 @@ func checkMarkets() throws {
         }
     }
     check(Reader.matches("$10 (tax included) (net)").map{$0.0} == [10],"ordinary receipt notes")
-    check(Reader.matches("$10–20 CAD; tax $3").map{$0.0} == [3],"an unrelated price survives an ambiguous range")
+    check(Reader.matches("$10–20 CAD; tax US$3").map{$0.0} == [3],"an unrelated price survives an ambiguous range")
+    check(Reader.matches("$10–20 CAD; tax $3").isEmpty,"a plain dollar sign beside another currency")
     print("PASS: credit signs, stacked notes, disambiguated price ranges and unaffected neighbors")
     let currencies: [(String,Fiat,Double)] = [
         ("$1,234.56",.usd,1234.56),("US$10.25",.usd,10.25),("20 USD",.usd,20),
@@ -103,25 +104,27 @@ func checkMarkets() throws {
     }
     check(Reader.matches("($10) CAD (MXN)").isEmpty,"conflicting accounting currencies")
     print("PASS: 1,512 accounting, separator, sign and currency combinations")
-    let refunds = ["($10)","(£10)","(€10)","(A$10)","(C$10)","(CHF 10)","(JPY 10)"]
+    let refunds = ["($10)","(US$10)","(£10)","(€10)","(A$10)","(C$10)","(CHF 10)","(JPY 10)"]
     let following = ["CAD 12","CAD$12","AUD$12","USD 12","GBP £12","EUR €12","JPY ¥12","CHF 12","CAD -$12","USD -12","CAD 12.50","AUD $12.50","CAD 12,50","AUD 15.99","USD $12","GBP 12.50","CAD $12.50"]
     for refund in refunds {
         for price in following {
-            let pair = Reader.matches(refund) + Reader.matches(price)
+            // A plain "($10)" beside another currency gets no label. "(US$10)" keeps its label.
+            let other = refund == "($10)" && !price.hasPrefix("USD")
+            let pair = (other ? [] : Reader.matches(refund)) + Reader.matches(price)
             for sep in [", ","; "," · "," | "," / "," "] {
                 let input = refund + sep + price, result = Reader.matches(input)
-                check(result.count==2 && result.map{$0.2} == pair.map{$0.2} && result.map{$0.0} == pair.map{$0.0} &&
-                      result.map{String(input[$0.1])} == [refund,price],"independent adjacent prices: \(input)")
+                check(result.count == (other ? 1 : 2) && result.map{$0.2} == pair.map{$0.2} && result.map{$0.0} == pair.map{$0.0} &&
+                      result.map{String(input[$0.1])} == (other ? [price] : [refund,price]),"independent adjacent prices: \(input)")
             }
         }
     }
-    for text in ["($10), CAD 12", "($10), CAD$12"] {
+    for text in ["(US$10), CAD 12", "(US$10), CAD$12"] {
         let tags = Reader.matches(text)
         check(tags.map{$0.2} == [.usd,.cad] && tags.map{$0.0} == [-10,12],"non-overlapping accounting currencies")
     }
     check(Reader.matches("($10) CAD 12 units").map{$0.2} == [.cad],"stock counts do not detach a qualifier")
-    check(Reader.matches("($10), MXN$12").map{$0.0} == [-10],"foreign dollar prefix stays on next price")
-    print("PASS: 714 pairs of adjacent refunds and explicit prices")
+    check(Reader.matches("($10), MXN$12").isEmpty && Reader.matches("(US$10), MXN$12").map{$0.0} == [-10],"foreign dollar prefix stays on next price")
+    print("PASS: 816 pairs of adjacent refunds and explicit prices")
     for code in foreign {
         for amount in ["$10", "($10)", "-$10", "(€10)"] {
             for text in ["\(amount) (\(code), tax included)", "\(amount) [\(code), tax included]", "\(amount) (incl. tax, \(code))", "(\(code), tax included) \(amount)"] {
@@ -337,12 +340,14 @@ func checkPriceForms() {
         check(found == expected,"price form \(text): expected \(expected), got \(found)")
     }
     print("PASS: \(forms.count) price forms from shops and headlines")
-    // One other currency on the line: a plain "$" there gets no US dollar label.
+    // Another currency on the line: a plain "$" there gets no US dollar label.
     func usd(_ text:String) -> [Double] {Reader.matches(text).filter{$0.2 == .usd}.map{$0.0}}
-    let other = ["$1.50ea - CAD", "$5each - AUD", "$5.99ea: CAD", "$5.50ea (C$)", "$5.50ea (CA$)", "$1.50ea • CAD", "$1.50ea · CAD", "$1.50ea – CAD", "$1.50ea / CAD", "$1.50ea, CAD", "$1.50ea; CAD", "$1.50ea | CAD", "$1.50ea [CAD]", "$1.50ea = CAD", "$1.50ea * CAD", "$1.50ea ... CAD", "$1.50ea plus tax CAD", "$1.50ea - CAD 2", "$1.50ea CAD$2", "$5ea INR", "$1.50ea CDN", "(CAD) $1.50ea", "(C$) $1.50ea", "CAD • $1.50ea", "Prices in CAD: $1.50ea", "$1.50ea CAD to $2.50ea", "$1.50ea to $2.50ea CAD", "$1.50ea CAD - $2.50ea", "$1.50ea (CAD) – $2.50ea", "$1.50ea cad to $2.50ea", "CAD 1.50ea to $2.50ea", "C$1.50ea to $2.50ea", "$5 to $6 to $7 CAD", "$1.50 MXN to $2.50", "$5 - CAD", "$5 plus tax CAD", "$5 and $10 CAD", "$5/ea-10/ea CAD", "$34.99 CAN", "CAN$5.99", "RD$500", "CDN $5", "$5 - CAD 7", "$5 to CAD 7", "$5-C$7", "CAD $5, $10", "CAD: $5 / $10", "$5 - CAD$", "C$5ea to $10", "C$5/mo - $10/mo", "CAD 5 to $10", "CAD 5ea - $10", "MXN 5 - $10", "MX$5 - $10", "HK$5 each to $10 each", "5 CAD - $10", "5 (CAD) to $10", "CAD$5ea - $10", "$1,200 CAD; $4.50"]
+    let other = ["$1.50ea - CAD", "$5each - AUD", "$5.99ea: CAD", "$5.50ea (C$)", "$5.50ea (CA$)", "$1.50ea • CAD", "$1.50ea · CAD", "$1.50ea – CAD", "$1.50ea / CAD", "$1.50ea, CAD", "$1.50ea; CAD", "$1.50ea | CAD", "$1.50ea [CAD]", "$1.50ea = CAD", "$1.50ea * CAD", "$1.50ea ... CAD", "$1.50ea plus tax CAD", "$1.50ea - CAD 2", "$1.50ea CAD$2", "$5ea INR", "$1.50ea CDN", "(CAD) $1.50ea", "(C$) $1.50ea", "CAD • $1.50ea", "Prices in CAD: $1.50ea", "$1.50ea CAD to $2.50ea", "$1.50ea to $2.50ea CAD", "$1.50ea CAD - $2.50ea", "$1.50ea (CAD) – $2.50ea", "$1.50ea cad to $2.50ea", "CAD 1.50ea to $2.50ea", "C$1.50ea to $2.50ea", "$5 to $6 to $7 CAD", "$1.50 MXN to $2.50", "$5 - CAD", "$5 plus tax CAD", "$5 and $10 CAD", "$5/ea-10/ea CAD", "$34.99 CAN", "CAN$5.99", "RD$500", "CDN $5", "$5 - CAD 7", "$5 to CAD 7", "$5-C$7", "CAD $5, $10", "CAD: $5 / $10", "$5 - CAD$", "C$5ea to $10", "C$5/mo - $10/mo", "CAD 5 to $10", "CAD 5ea - $10", "MXN 5 - $10", "MX$5 - $10", "HK$5 each to $10 each", "5 CAD - $10", "5 (CAD) to $10", "CAD$5ea - $10", "$1,200 CAD; $4.50", "$5 • CAD 7", "$10, CAD $12", "($10), GBP £12", "CAD$12, $10", "1,300 CAD; $4.50", "All prices in CAD: 20% off $.99", "CAD: 2 for $.99", "CAD 20% off $5", "CAD 2 for $5", "CAD: 3 x $5", "CAD 2 items $5", "CAD 6-pack $9", "CAD 5, $4", "CAD 5 / $4", "CAD 1 000 - $2,000", "CAD 1 000 - $2,000", "EUR 1 000 - $2,000", "1 000 CAD - $2,000", "C$1 000 - $2,000", "C$5, $10", "2 x 5 CAD = $10", "$5 = 2 CAD items", "CAD: 2 = $5", "$5 eachCAD", "200 pesos or $10", "Canadian dollars: $5", "CAD 5.99 ($1.20/100 g)", "$20 CAD ($5 off)", "C$20 ($5)", "$5 (CAD 1,299 items)"]
     for line in other {check(usd(line).isEmpty,"US dollar label beside another currency: \(line)")}
-    let own:[(String,[Double])] = [("$1.50ea to $2.50ea",[1.5, 2.5]), ("$1.50ea USD",[1.5]), ("$1.50ea - $2.50ea",[1.5, 2.5]), ("$1.50ea (USD)",[1.5]), ("$1.50ea USD to $2.50ea USD",[1.5, 2.5]), ("$24.99 US / $34.99 CAN",[24.99]), ("100 CAD = $73.12",[73.12]), ("$73.12 (C$100)",[73.12]), ("CAD to USD: $73.12",[73.12]), ("$100 USD to CAD",[100.0]), ("US$5 • CAD 7",[5.0]), ("$5 • CAD 7",[5.0]), ("$10, CAD $12",[10.0]), ("($10), GBP £12",[-10.0]), ("CAD$12, $10",[10.0]), ("1,300 CAD; $4.50",[4.5]), ("$5 can",[5.0]), ("$5 AutoCAD",[5.0]), ("Hills Cop • $5",[5.0]), ("Vitamin J $5",[5.0])]
+    let own:[(String,[Double])] = [("$1.50ea to $2.50ea",[1.5, 2.5]), ("$1.50ea USD",[1.5]), ("$1.50ea - $2.50ea",[1.5, 2.5]), ("$1.50ea (USD)",[1.5]), ("$1.50ea USD to $2.50ea USD",[1.5, 2.5]), ("$24.99 US / $34.99 CAN",[24.99]), ("100 CAD = $73.12",[73.12]), ("$73.12 (C$100)",[73.12]), ("CAD to USD: $73.12",[73.12]), ("$100 USD to CAD",[100.0]), ("US$5 • CAD 7",[5.0]), ("CAD: 20% off $.99 USD",[0.99]), ("100 CAD = $73",[73.0]), ("$73 = 100 CAD",[73.0]), ("CAD 100 = $73",[73.0]), ("$73 (CAD 100)",[73.0]), ("1 000 CAD = $730",[730.0]), ("CAD 100 (≈ $73)",[73.0]), ("C$100 (= $73)",[73.0]), ("USD 2 for $5",[5.0]), ("USD: 3 bottles $10",[10.0]), ("USD 3 bottles $10",[10.0]), ("USD 2 x $5",[5.0]), ("2 USD items",[]), ("USD 20 or $15",[20.0, 15.0]), ("USD 20 for 2 nights",[20.0]), ("USD 20 each, $5",[20.0, 5.0]), ("USD 1,299 laptop",[1299.0]), ("$5 can",[5.0]), ("$5 AutoCAD",[5.0]), ("Hills Cop • $5",[5.0]), ("Vitamin J $5",[5.0])]
     for (line,expected) in own {check(usd(line) == expected,"US dollar price beside another currency: \(line), got \(usd(line))")}
+    let whole:[(String,[(Double,Fiat)])] = [("All prices in CAD: 20% off $.99",[]), ("CAD: 2 for $.99",[]), ("CAD 2 for $5",[]), ("CAD: 3 x $5",[]), ("CAD 2 items $5",[]), ("CAD 6-pack $9",[]), ("$5 = 2 CAD items",[]), ("CAD: 2 = $5",[]), ("CAD 12 units",[]),("CAD 3 bottles $10",[]),("CAD 3 pairs for $10",[]),("CAD 2 @ $5",[]),("CAD 2/$5",[]),("CAD 20 or $15",[(20.0,.cad)]),("CAD 20 each, $5",[(20.0,.cad)]), ("CAD 2 for C$5",[(5.0,.cad)]), ("CAD 20 for 2 nights",[(20.0,.cad)]), ("CAD 20 each",[(20.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("EUR 1 000 - $2,000",[(1000.0,.eur)]), ("1 000 CAD - $2,000",[(1000.0,.cad)]), ("CAD 5, $4",[(5.0,.cad)]), ("C$5, $10",[(5.0,.cad)]), ("$73 (CAD 100)",[(73.0,.usd), (100.0,.cad)]), ("$73 (C$100)",[(73.0,.usd), (100.0,.cad)]), ("$73 ($10)",[(73.0,.usd), (-10.0,.usd)]), ("(CAD 100)",[(-100.0,.cad)]), ("CAD: 20% off $.99 USD",[(0.99,.usd)]), ("100 CAD = $73",[(73.0,.usd)]), ("$73 = 100 CAD",[(73.0,.usd)])]
+    for (line,want) in whole {let got = Reader.matches(line).map{($0.0,$0.2)};check(got.elementsEqual(want,by:{$0 == $1}),"amounts and currencies: \(line), got \(got)")}
     var count = 0 // "$5 to $6 USD" and "$5, USD - $6" may have no label. That is a missed label, not a wrong one.
     // "$5-USD" is a credit in receipts, so the sign stays as it was.
     let seps = [" ", " - ", "-", " – ", " • ", " · ", " / ", ", ", "; ", " | ", ": ", " = ", " ("]
@@ -357,7 +362,7 @@ func checkPriceForms() {
             for (i, line) in lines("USD").enumerated() { count += 1; let found = usd(line), all:[Double] = i == 0 ? [5] : [5, 6]; check(found == all || (unit.isEmpty && sep == "-") || (i > 0 && (unit.isEmpty || sep != " ") && found.allSatisfy(all.contains)), "US dollar price: \(line), got \(usd(line))") }
         }
     }
-    print("PASS: \(other.count + own.count + count) lines with another currency or a US dollar control")
+    print("PASS: \(other.count + own.count + whole.count + count) lines with another currency or a US dollar control")
     // Text on a screen can be long. No line may stop the reader.
     let n = 8000, space = String(repeating:" ",count:n-100), ones = String(repeating:"1",count:n)
     let ranges = String(repeating:"CAD $5-",count:n/7), more = String(repeating:"$5 to ",count:n/6)
