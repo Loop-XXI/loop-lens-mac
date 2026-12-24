@@ -72,6 +72,7 @@ final class Delivery: @unchecked Sendable {
         checkSatoshiRounding()
         try checkContactSheet()
         try checkStorefront()
+        try checkSamples()
         try checkClearance()
         try checkReplacement()
         #if OFFLINE_FIXTURE
