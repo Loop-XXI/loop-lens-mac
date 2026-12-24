@@ -63,7 +63,8 @@ public enum LensCore {
         "b": 1e9, "bn": 1e9, "billion": 1e9,
         "t": 1e12, "tn": 1e12, "trillion": 1e12,
     ]
-    private static let num = #"([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.([0-9]{1,2}))?"#
+    // No price has more than 40 digits. The limits keep long lines fast.
+    private static let num = #"([0-9]{1,3}(?:,[0-9]{3}){1,12}|[0-9]{1,40})(?:\.([0-9]{1,2}))?"#
 
     // Written out, because \s, \d and \b do not mean the same thing in JavaScript, Java and ICU.
     private static let h = #"[ \t\u00A0\u2007\u2009\u202F]"#
@@ -87,7 +88,8 @@ public enum LensCore {
     private static let suf = "(?:" + letterSuf + "|" + h + "{0,2}" + wordSuf + ")?"
 
     // The amount ends here, or touches a unit: "$1.50ea", "$20OFF".
-    private static let end = "(?:(?!" + letters + ")|(?=" + words(["ea", "each", "off"]) + ends + "))(?![.,][0-9])"
+    private static let unit = words(["ea", "each", "off"]) + ends
+    private static let end = "(?:(?!" + letters + ")|(?=" + unit + "))(?![.,][0-9])"
     private static let usdCode = anyCase("usd")
 
     // The patterns are constants. A failure here is a programming error.
@@ -107,10 +109,15 @@ public enum LensCore {
         "NAD", "NZD", "SGD", "SRD", "TTD", "TWD", "XCD", "MXN", "ARS", "CLP", "COP", "DOP",
         "UYU", "BRL", "CNY", "EUR", "GBP", "JPY", "CHF",
     ])
+    // A unit, and the other end of a range: "$5ea CAD", "$9.99/mo CAD", "$1.2mn-$1.5mn CAD", "CAD $5-$10".
+    private static let per = "(?:" + h + "*(?:(?:/|" + anyCase("per") + h + ")" + h + "*(?:[0-9]{1,4}" + h + "?)?[A-Za-z]{1,8}" + ends + "|" + unit + #")\.?(?:"# + h + "*,)?)?"
+    private static let signed = #"\$"# + h + #"?(?:[0-9][0-9.,]*|\.[0-9]{1,2})"# + suf
+    private static let to = h + "*(?:" + dash + "|" + anyCase("to") + ")" + h + "*"
     private static let notUsdBefore = regex(
-        "(?:^|[^A-Za-z])(?:[ACRS]|(?:AU|CA|CN|HK|MX|NT|NZ|SG)" + h + "?|" + code + h + "*:?" + h + "*)$")
+        "(?:^|[^A-Za-z])(?:[ACRS]|(?:AU|CA|CN|HK|MX|NT|NZ|SG)" + h + "?|" + code + h + "*(?::" + h + "*)?)(?:"
+            + signed + per + to + ")?$")
     private static let notUsdAfter = regex(
-        "^(?:" + h + "*" + dash + h + #"*\$"# + h + "?[0-9][0-9.,]*[kKmMbBtT]?)?" + h + #"*[(\[]?"# + h + "*" + code + ends)
+        "^" + per + "(?:" + to + signed + per + ")?" + h + #"*(?:[(\[]"# + h + "*)?" + code + ends)
     // "$19.99T-Shirt" and "$3M&Ms": the letter starts the next word. "$20M-a-year" and "$2M-US$3M" do not.
     private static let nextWord = regex(
         #"^(?:[-\u2010\u2011]|&)(?!(?:an?|per|plus)"# + ends + #"|[A-Z]{1,3}\$)[A-Za-z]"#)
@@ -118,9 +125,9 @@ public enum LensCore {
     private static let splitCents = regex("^" + h + #"*(?:\."# + h + "*|,)[0-9]")
     // "$1 000" and "$1’000" are one thousand. "$5 100% cotton" is five.
     private static let moreDigits = regex("^(?:" + h + "|['’])[0-9]{3}(?![0-9%])")
-    // "$5-10k": the unit of the first number is not known. "$10 - 20% off" is ten.
+    // "$5-10k": the unit of the first number is not known. "$10 - 20% off" and "$10 - 12.5% off" are ten.
     private static let bareRange = regex(
-        "^" + h + "*(?:" + dash + "|" + h + anyCase("to") + h + ")" + h + "*[0-9]+(?![0-9]|" + h + "?%)")
+        "^" + h + "*(?:" + dash + "|" + h + anyCase("to") + h + ")" + h + "*[0-9]+(?:[.,][0-9]+)*(?![.,]?[0-9]|" + h + "?%)")
     private static let otherScale = regex(
         "^" + h + "*" + words(["hundred", "lakh", "lakhs", "crore", "crores"]) + ends)
     // Before "12 USD": the rest of a number ("1.234,56 USD", "1 234 USD"), a range, or another sign or word.
@@ -150,8 +157,16 @@ public enum LensCore {
         return v
     }
 
+    // Only the text near a price can change its meaning, so a long line stays fast.
+    private static let near = 64
+
+    // "$5-to-$10" is "$5 to $10". The length stays the same, so each position does too.
+    private static let toDashes = try! NSRegularExpression(pattern: "[-\\u2010-\\u2015][Tt][Oo][-\\u2010-\\u2015]")
+
     public static func findAmounts(_ text: String) -> [Amount] {
-        let ns = NSString(string: text)
+        let ns = NSMutableString(string: text)
+        toDashes.replaceMatches(in: ns, options: [], range: NSRange(location: 0, length: ns.length), withTemplate: " to ")
+        let text = ns as String
         var out: [Amount] = []
         for m in re.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length)) {
             func group(_ i: Int) -> String? {
@@ -160,7 +175,10 @@ public enum LensCore {
             }
             let end = m.range.location + m.range.length
             let raw = ns.substring(with: m.range)
-            guard plainDollars(raw, group, ns.substring(to: m.range.location), ns.substring(from: end)) else { continue }
+            let from = max(0, m.range.location - near)
+            let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
+            let after = ns.substring(with: NSRange(location: end, length: min(near, ns.length - end)))
+            guard plainDollars(raw, group, before, after) else { continue }
             let usd = group(6) != nil
                 ? value(group(6), group(7), nil)
                 : value(group(1), group(2) ?? group(3), group(4) ?? group(5))

@@ -324,6 +324,11 @@ func checkPriceForms() {
         // Cents without dollars, and prices that touch a unit.
         ("$.99",[0.99]),("$ .50",[0.5]),("£.75",[0.75]),("$.995",[]),(".99",[]),("v.99",[]),("-$.50",[-0.5]),
         ("$1.50ea",[1.5]),("$5each",[5]),("$20OFF",[20]),("$5easy",[]),("$.99-1.99",[]),("$.99-$1.99",[0.99,1.99]),
+        // The currency may come after the unit. No label is better than a US dollar label.
+        ("$5ea CAD",[]),("$1.50ea CAD",[]),("$5OFF MXN",[]),("$10OFF CAD",[]),("$5each AUD",[]),("$5each (CAD)",[]),("$5 ea. CAD",[]),("$5/ea CAD",[]),("$9.99/mo CAD",[]),("$5 per month, CAD",[]),("$5ea-$10ea CAD",[]),("$5 off MXN",[]),
+        ("$5ea USD",[5]),("$20OFF ALL items",[20]),("$9.99/mo",[9.99]),("$5ea can",[5]),("$20 off all items",[20]),("$5 CAD each",[5]),("€5ea EUR",[5]),
+        ("$100 - 12.5% off",[100]),("$100 - 12% off",[100]),("$100 – 12.5 % off",[100]),("$5-10.50",[]),("$100 - 12.5 off",[]),("$1.2mn-$1.5mn CAD",[]),("$5M–$10 million AUD",[]),("$5 to $10 CAD",[]),("$.50-$.75 CAD",[]),("$5/100 g CAD",[]),("CAD $5-$10",[5]),("C$5 to $10",[5]),("CAD $5 each - $10 each",[5]),("CAD $5, $10",[5,10]),("C$5 - US$10",[5,10]),("$1.2mn-$1.5mn",[1200000,1500000]),("Plan A $5-$10",[5,10]),
+        ("$5-to-$10",[5,10]),("$5-to-$10 CAD",[]),("CAD $5-to-$10",[5]),("$5/ea-to-$10/ea CAD",[]),("$5-to-10",[]),("How-to-guide $5",[5]),
         // Half of a split price is not a price.
         ("$12 .99",[]),("$ 1,299 .99",[]),("$12. 99",[]),("$12 ,99",[]),("$12, 3 left",[12])
     ]
@@ -332,4 +337,16 @@ func checkPriceForms() {
         check(found == expected,"price form \(text): expected \(expected), got \(found)")
     }
     print("PASS: \(forms.count) price forms from shops and headlines")
+    // Text on a screen can be long. No line may stop the reader.
+    let n = 8000, space = String(repeating:" ",count:n-100), ones = String(repeating:"1",count:n)
+    let ranges = String(repeating:"CAD $5-",count:n/7), more = String(repeating:"$5 to ",count:n/6)
+    let lines:[String] = ["CAD\(space)a$12","$12\(space)/ea","$\(ones)",ranges,"$5ea(\(space)CAD",more]
+    for (i,line) in lines.enumerated() {
+        let start = ProcessInfo.processInfo.systemUptime
+        _ = Reader.matches(line)
+        let seconds = ProcessInfo.processInfo.systemUptime-start
+        check(seconds < 5,"long line \(i) took \(seconds) s")
+        print(String(format:"long line %d: %.2f s",i,seconds))
+    }
+    print("PASS: 6 long lines")
 }

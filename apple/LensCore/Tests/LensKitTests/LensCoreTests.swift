@@ -86,6 +86,22 @@ final class LensCoreTests: XCTestCase {
         XCTAssertEqual(usd("$5each"), [5.0], "$5each")
         XCTAssertEqual(usd("$20OFF"), [20.0], "$20OFF")
         XCTAssertEqual(usd("$5easy"), [], "$5easy")
+        XCTAssertEqual(usd("$5ea CAD"), [], "$5ea CAD")
+        XCTAssertEqual(usd("$1.50ea CAD"), [], "$1.50ea CAD")
+        XCTAssertEqual(usd("$5OFF MXN"), [], "$5OFF MXN")
+        XCTAssertEqual(usd("$10OFF CAD"), [], "$10OFF CAD")
+        XCTAssertEqual(usd("$5each AUD"), [], "$5each AUD")
+        XCTAssertEqual(usd("$5each (CAD)"), [], "$5each (CAD)")
+        XCTAssertEqual(usd("$5 ea. CAD"), [], "$5 ea. CAD")
+        XCTAssertEqual(usd("$5/ea CAD"), [], "$5/ea CAD")
+        XCTAssertEqual(usd("$5/100 g CAD"), [], "$5/100 g CAD")
+        XCTAssertEqual(usd("$9.99/mo CAD"), [], "$9.99/mo CAD")
+        XCTAssertEqual(usd("$5 per month, CAD"), [], "$5 per month, CAD")
+        XCTAssertEqual(usd("$5ea-$10ea CAD"), [], "$5ea-$10ea CAD")
+        XCTAssertEqual(usd("$5ea USD"), [5.0], "$5ea USD")
+        XCTAssertEqual(usd("$20OFF ALL items"), [20.0], "$20OFF ALL items")
+        XCTAssertEqual(usd("$9.99/mo"), [9.99], "$9.99/mo")
+        XCTAssertEqual(usd("$5ea can"), [5.0], "$5ea can")
     }
 
     // Issue #4: half of a split or foreign number is not a price.
@@ -108,6 +124,33 @@ final class LensCoreTests: XCTestCase {
         XCTAssertEqual(usd("usd 12.50"), [12.5], "usd 12.50")
     }
 
+    // Issue #4: "$5-to-$10" is a range.
+    func testARangeWrittenWithHyphensIsARange() {
+        XCTAssertEqual(usd("$5-to-$10"), [5.0, 10.0], "$5-to-$10")
+        XCTAssertEqual(usd("$5-to-$10 CAD"), [], "$5-to-$10 CAD")
+        XCTAssertEqual(usd("CAD $5-to-$10"), [], "CAD $5-to-$10")
+        XCTAssertEqual(usd("$5/ea-to-$10/ea CAD"), [], "$5/ea-to-$10/ea CAD")
+        XCTAssertEqual(usd("$5-to-10"), [], "$5-to-10")
+        XCTAssertEqual(usd("How-to-guide $5"), [5.0], "How-to-guide $5")
+        XCTAssertEqual(LensCore.findAmounts("$5-to-$10")[1].start, 6)
+    }
+
+    // Text on a screen can be long. No line may stop the reader.
+    func testLongLinesStayFast() {
+        let n = 8000
+        let space = String(repeating: " ", count: n)
+        let ones = String(repeating: "1", count: n)
+        let ranges = String(repeating: "CAD $5-", count: n / 7)
+        let more = String(repeating: "$5 to ", count: n / 6)
+        let lines: [String] = ["CAD\(space)a$12", "$12\(space)/\(space)ea", "$\(ones)", ranges, "$5ea(\(space)CAD", more]
+        for (i, line) in lines.enumerated() {
+            let start = ProcessInfo.processInfo.systemUptime
+            _ = usd(line)
+            let seconds = ProcessInfo.processInfo.systemUptime - start
+            XCTAssertTrue(seconds < 1.5, "line \(i) took \(seconds) s")
+        }
+    }
+
     // Issue #4: a range with one currency sign has no single price.
     func testARangeWithOneCurrencySignHasNoSinglePrice() {
         XCTAssertEqual(usd("$5-10"), [], "$5-10")
@@ -115,6 +158,19 @@ final class LensCoreTests: XCTestCase {
         XCTAssertEqual(usd("$1-2M"), [], "$1-2M")
         XCTAssertEqual(usd("$19.99-24.99"), [], "$19.99-24.99")
         XCTAssertEqual(usd("$5 to 10"), [], "$5 to 10")
+        XCTAssertEqual(usd("$100 - 12.5% off"), [100.0], "$100 - 12.5% off")
+        XCTAssertEqual(usd("$100 - 12% off"), [100.0], "$100 - 12% off")
+        XCTAssertEqual(usd("$100 – 12.5 % off"), [100.0], "$100 – 12.5 % off")
+        XCTAssertEqual(usd("$5-10.50"), [], "$5-10.50")
+        XCTAssertEqual(usd("$100 - 12.5 off"), [], "$100 - 12.5 off")
+        XCTAssertEqual(usd("$1.2mn-$1.5mn CAD"), [], "$1.2mn-$1.5mn CAD")
+        XCTAssertEqual(usd("$5M–$10 million AUD"), [], "$5M–$10 million AUD")
+        XCTAssertEqual(usd("$5 to $10 CAD"), [], "$5 to $10 CAD")
+        XCTAssertEqual(usd("$.50-$.75 CAD"), [], "$.50-$.75 CAD")
+        XCTAssertEqual(usd("CAD $5-$10"), [], "CAD $5-$10")
+        XCTAssertEqual(usd("C$5 to $10"), [], "C$5 to $10")
+        XCTAssertEqual(usd("$1.2mn-$1.5mn"), [1200000.0, 1500000.0], "$1.2mn-$1.5mn")
+        XCTAssertEqual(usd("Plan A $5-$10"), [5.0, 10.0], "Plan A $5-$10")
         XCTAssertEqual(usd("5-10 USD"), [], "5-10 USD")
         XCTAssertEqual(usd("$5-$10"), [5.0, 10.0], "$5-$10")
         XCTAssertEqual(usd("$19.99 – $24.99"), [19.99, 24.99], "$19.99 – $24.99")

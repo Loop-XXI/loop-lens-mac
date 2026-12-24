@@ -71,6 +71,25 @@ extension Reader {
         return try! NSRegularExpression(pattern: #"(?i)[$€£¥￥]\h*"# + endpoint + separator +
             #"((?:(?:us|ca|au|[ac])?\$|[€£¥￥]))?\h*"# + endpoint)
     }()
+    // The currency can come after a unit: "$5ea CAD", "$9.99/mo CAD", "$5-$10 each MXN".
+    // Some codes are also words, as in "$20 off all items".
+    private static let codeAfterUnit: NSRegularExpression = {
+        let unit = #"(?:\h*(?:(?:/|per\h)\h*(?:[0-9]{1,4}\h?)?[a-z]{1,8}|ea|each|off)(?![\p{L}\p{N}_])\.?(?:\h*,)?)"#
+        let scale = #"(?:\h{0,2}(?:thousand|million|billion|trillion|bn|[mt]n|mm|[kmbt])\b)?"#
+        let far = #"(?:\h*(?:[-\u2010-\u2015\u2212]|to\b)\h*(?:(?:US)?\$|[€£¥￥])\h?(?:[0-9][0-9.,]*|\.[0-9]{1,2})"# + scale + ")"
+        return try! NSRegularExpression(pattern:"(?i)^(?:" + unit + "(?:" + far + unit + "?)?|" + far + unit + #")\h*(?:[(\[]\h*)?([a-z]{3,4})(?![\p{L}\p{N}_])"#)
+    }()
+    private static let codeWords: Set = ["ALL","TRY","TOP","CUP","PEN","GEL","MOP","SOS","MAD","BAM","RON","STD"]
+    private static let rangeJoin = try! NSRegularExpression(pattern:#"(?i)^(?:\h*(?:(?:/|per\h)\h*[a-z]{1,8}|ea|each))?\.?\h*(?:[-\u2010-\u2015\u2212]|to\b)\h*$"#)
+    private static func joins(_ between:String) -> Bool {
+        between.utf16.count <= 24 && rangeJoin.firstMatch(in:between,range:NSRange(between.startIndex...,in:between)) != nil
+    }
+    private static func otherCurrencyAfterUnit(_ after:String, _ currency:Fiat) -> Bool {
+        let near = String(after.prefix(96))
+        guard let hit = codeAfterUnit.firstMatch(in:near,range:NSRange(near.startIndex...,in:near)) else {return false}
+        let word = (near as NSString).substring(with:hit.range(at:1)).uppercased()
+        return currencyCodes.contains(word) && !codeWords.contains(word) && code(word) != currency
+    }
     static func matches(_ text:String) -> [MoneyMatch] {
         guard text.utf16.count < 8192, text.contains(where:{$0.isNumber}) else {return []}
         guard text.contains(where:{"tT([,:：;|/\u{00B7}-\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}".contains($0)}) else {return scanMoney(text, excluding:[])}
@@ -91,6 +110,8 @@ extension Reader {
                 mutable.replaceCharacters(in:hit.range(at:prefix ? 2 : 3),with:" ")
             }
         }
+        // "$5-to-$10" is "$5 to $10". The length stays the same, so each position does too.
+        mutable.replaceOccurrences(of:#"[-\u2010-\u2015]to[-\u2010-\u2015]"#,with:" to ",options:[.regularExpression,.caseInsensitive],range:NSRange(location:0,length:mutable.length))
         let normalized = mutable as String
         let exclusions = priceRange.matches(in:normalized,range:NSRange(normalized.startIndex...,in:normalized)).compactMap { hit -> NSRange? in
             // Never infer the missing unit on a bare endpoint. Two explicit
@@ -109,6 +130,8 @@ extension Reader {
                       !tail[..<close].contains(where:{"$€£¥￥".contains($0)}) else {break}
                 tail = tail[tail.index(after:close)...].drop(while:{$0.isWhitespace})
             }
+            // "$100 - 12.5% off" is a price and a discount.
+            if hit.range(at:1).location == NSNotFound, let c = tail.first, "%％".contains(c) {return nil}
             let tag = tail.prefix(while:{$0.isLetter})
             if currencyCodes.contains(tag.uppercased()),
                !tail[tag.endIndex...].hasPrefix("$"), tail[tag.endIndex...].first?.isNumber != true {
@@ -273,6 +296,9 @@ extension Reader {
                 let flag = (pending as NSString).substring(with:extra.range).trimmingCharacters(in:.letters.inverted).uppercased()
                 if currencyCodes.contains(flag) || ["AU","CA","HK","NZ","SG","MX","NT","CN","RMB","R","S"].contains(flag) {continue}
             }
+            // "C$5 to $10" and "CAD $5-$10": the first sign may count for both prices.
+            if head == "$", tail == nil, let last = result.last, last.2 == .cad || last.2 == .aud,
+               NSMaxRange(NSRange(last.1,in:text)) == consumed, joins(pending) {continue}
             let explicit = tail.flatMap(code), lead = head.flatMap(code)
             if let a=lead,let b=explicit,a != b, !(head == "$" && (b == .cad || b == .aud)) {
                 // A rejected suffix cannot reappear as the prefix of a quantity.
@@ -295,6 +321,7 @@ extension Reader {
                 if currencyCodes.contains(marker.uppercased()), next?.isNumber != true, !(next.map({"$€£¥￥".contains($0)}) ?? false) {continue}
             }
             if after.range(of:#"(?i)^\h*(?:[%％]|kr\b|CDN\b|CR\b|DR\b)"#,options:.regularExpression) != nil {continue}
+            if tail == nil && otherCurrencyAfterUnit(after,currency) {continue}
             if tail == nil && after.range(of:#"^,?\h+[0-9]{3}(?![0-9%％])"#,options:.regularExpression) != nil {continue}
             if after.range(of:#"^(?:\h*\.\h*[0-9]|\h*,[0-9]|(?!(?i:ea|each|off)(?![\p{L}\p{N}_]))[\p{L}\p{N}_])|^\h*(?i:hundred|lakhs?|crores?)\b"#,options:.regularExpression) != nil {continue}
             let innerNegative = (pre?.range(at:2).length ?? 0) > 0 || head?.contains("-") == true || head?.contains("−") == true
