@@ -88,6 +88,14 @@ let samplePages: [SamplePage] = [
         .init("¥1,500", [1500], .jpy), .init("€.75", [0.75], .eur),
         // No market for these. A label would be wrong.
         .init("HK$120", []), .init("MX$250", []), .init("R$49,90", []), .init("₹999", []), .init("NZ$20", []), .init("1 299 kr", []), .init("$80 MXN", []), .init("S$15", [])]),
+    // Tags that name their currency after a separator or at one end of a range, then US dollar controls.
+    SamplePage(name: "tag", face: nil, points: 21, dark: false, cell: CGSize(width: 340, height: 112), columns: 3, samples: [
+        .init("$1.50ea - CAD", [1.5], .cad), .init("$5each - AUD", [5], .aud), .init("$5.99ea: CAD", [5.99], .cad), .init("$5.50ea (C$)", [5.5], .cad),
+        .init("$5.50ea (CA$)", [5.5], .cad), .init("$1.50ea CAD to $2.50ea", [1.5, 2.5], .cad), .init("$1.50ea • CAD", [1.5], .cad), .init("$1.50ea CAD", [1.5], .cad),
+        .init("$5each AUD", [5], .aud), .init("$10OFF CAD", [10], .cad), .init("$1.2mn-$1.5mn CAD", [1200000, 1500000], .cad), .init("$1.50ea to $2.50ea CAD", [1.5, 2.5], .cad),
+        .init("C$1.50ea to $2.50ea", [1.5, 2.5], .cad), .init("CAD $5, $10", [5, 10], .cad), .init("$9.99/mo - MXN", []), .init("$5 / NZD", []),
+        .init("$1.50ea - USD", [1.5]), .init("$5.99ea: USD", [5.99]), .init("$1.50ea USD to $2.50ea", [1.5, 2.5]), .init("$1.50ea to $2.50ea", [1.5, 2.5]),
+        .init("$24.99 US / $34.99 CAN", [24.99])]),
     SamplePage(name: "not a price", face: nil, points: 19, dark: false, cell: CGSize(width: 260, height: 84), columns: 4, samples: [
         .init("10:30 PM", []), .init("2026-12-23", []), .init("Order 8731", []), .init("4.7 (3,942)", []),
         .init("v1.2.3", []), .init("$PATH", []), .init("$BTC", []), .init("(512) 555-0147", []),
@@ -127,12 +135,12 @@ func score(_ page: SamplePage, scale: CGFloat, note: (String) -> Void = { _ in }
     return total
 }
 
-/// 107 samples at Retina and standard scale. No label may show a wrong value.
+/// 128 samples at Retina and standard scale. No label may show a wrong value.
 /// The floors sit a little under the measured scores, because recognition can
 /// differ between macOS versions.
 func checkSamples() throws {
     var parts = [String]()
-    for (scale, floor) in [(2, 86), (1, 78)] as [(CGFloat, Int)] {
+    for (scale, floor) in [(2, 93), (1, 84)] as [(CGFloat, Int)] {
         var all = SampleScore()
         for page in samplePages {
             let s = try score(page, scale: scale) { if $0.hasPrefix("WRONG") { print($0) } }

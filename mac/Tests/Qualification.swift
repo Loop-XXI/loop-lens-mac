@@ -189,9 +189,11 @@ func checkRangeOwnership() {
     let hit = Reader.matches(text)
     check(hit.count == 1 && hit[0].0 == 4.5 && hit[0].2 == .cad, "fresh explicit prefix")
   }
+  // The later price never gets the range's currency. With "(CAD)" on the line it gets no US label either.
+  check(Reader.matches("$10–$20 (tax) (CAD) $4.50").isEmpty, "range note cannot steal a later price")
   check(
-    Reader.matches("$10–$20 (tax) (CAD) $4.50").map { $0.2 } == [.usd],
-    "range note cannot steal a later price")
+    Reader.matches("$10–$20 (tax) (USD) $4.50").map { $0.0 }.last == 4.5,
+    "a US range note leaves the later price")
   print("PASS: \(total) following prices keep their own amount, currency, sign and original span")
 }
 

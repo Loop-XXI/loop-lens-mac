@@ -323,11 +323,11 @@ func checkPriceForms() {
         ("$1–2 mn",[]),
         // Cents without dollars, and prices that touch a unit.
         ("$.99",[0.99]),("$ .50",[0.5]),("£.75",[0.75]),("$.995",[]),(".99",[]),("v.99",[]),("-$.50",[-0.5]),
-        ("$1.50ea",[1.5]),("$5each",[5]),("$20OFF",[20]),("$5easy",[]),("$.99-1.99",[]),("$.99-$1.99",[0.99,1.99]),
+        ("$1.50ea",[1.5]),("$5each",[5]),("$20OFF",[20]),("$5easy",[]),("$1.50ea USD - $2.50ea",[1.5,2.5]),("$5/ea USD - $6/ea",[5,6]),("$1.50ea CAD - $2.50ea",[]),("USD - $6",[-6]),("Paid $5 USD -$6",[5,-6]),("$.99-1.99",[]),("$.99-$1.99",[0.99,1.99]),
         // The currency may come after the unit. No label is better than a US dollar label.
         ("$5ea CAD",[]),("$1.50ea CAD",[]),("$5OFF MXN",[]),("$10OFF CAD",[]),("$5each AUD",[]),("$5each (CAD)",[]),("$5 ea. CAD",[]),("$5/ea CAD",[]),("$9.99/mo CAD",[]),("$5 per month, CAD",[]),("$5ea-$10ea CAD",[]),("$5 off MXN",[]),
         ("$5ea USD",[5]),("$20OFF ALL items",[20]),("$9.99/mo",[9.99]),("$5ea can",[5]),("$20 off all items",[20]),("$5 CAD each",[5]),("€5ea EUR",[5]),
-        ("$100 - 12.5% off",[100]),("$100 - 12% off",[100]),("$100 – 12.5 % off",[100]),("$5-10.50",[]),("$100 - 12.5 off",[]),("$1.2mn-$1.5mn CAD",[]),("$5M–$10 million AUD",[]),("$5 to $10 CAD",[]),("$.50-$.75 CAD",[]),("$5/100 g CAD",[]),("CAD $5-$10",[5]),("C$5 to $10",[5]),("CAD $5 each - $10 each",[5]),("CAD $5, $10",[5,10]),("C$5 - US$10",[5,10]),("$1.2mn-$1.5mn",[1200000,1500000]),("Plan A $5-$10",[5,10]),
+        ("$100 - 12.5% off",[100]),("$100 - 12% off",[100]),("$100 – 12.5 % off",[100]),("$5-10.50",[]),("$100 - 12.5 off",[]),("$1.2mn-$1.5mn CAD",[]),("$5M–$10 million AUD",[]),("$5 to $10 CAD",[]),("$.50-$.75 CAD",[]),("$5/100 g CAD",[]),("CAD $5-$10",[5]),("C$5 to $10",[5]),("CAD $5 each - $10 each",[5]),("CAD $5, $10",[5]),("C$5 - US$10",[5,10]),("$1.2mn-$1.5mn",[1200000,1500000]),("Plan A $5-$10",[5,10]),
         ("$5-to-$10",[5,10]),("$5-to-$10 CAD",[]),("CAD $5-to-$10",[5]),("$5/ea-to-$10/ea CAD",[]),("$5-to-10",[]),("How-to-guide $5",[5]),
         // Half of a split price is not a price.
         ("$12 .99",[]),("$ 1,299 .99",[]),("$12. 99",[]),("$12 ,99",[]),("$12, 3 left",[12])
@@ -337,6 +337,27 @@ func checkPriceForms() {
         check(found == expected,"price form \(text): expected \(expected), got \(found)")
     }
     print("PASS: \(forms.count) price forms from shops and headlines")
+    // One other currency on the line: a plain "$" there gets no US dollar label.
+    func usd(_ text:String) -> [Double] {Reader.matches(text).filter{$0.2 == .usd}.map{$0.0}}
+    let other = ["$1.50ea - CAD", "$5each - AUD", "$5.99ea: CAD", "$5.50ea (C$)", "$5.50ea (CA$)", "$1.50ea • CAD", "$1.50ea · CAD", "$1.50ea – CAD", "$1.50ea / CAD", "$1.50ea, CAD", "$1.50ea; CAD", "$1.50ea | CAD", "$1.50ea [CAD]", "$1.50ea = CAD", "$1.50ea * CAD", "$1.50ea ... CAD", "$1.50ea plus tax CAD", "$1.50ea - CAD 2", "$1.50ea CAD$2", "$5ea INR", "$1.50ea CDN", "(CAD) $1.50ea", "(C$) $1.50ea", "CAD • $1.50ea", "Prices in CAD: $1.50ea", "$1.50ea CAD to $2.50ea", "$1.50ea to $2.50ea CAD", "$1.50ea CAD - $2.50ea", "$1.50ea (CAD) – $2.50ea", "$1.50ea cad to $2.50ea", "CAD 1.50ea to $2.50ea", "C$1.50ea to $2.50ea", "$5 to $6 to $7 CAD", "$1.50 MXN to $2.50", "$5 - CAD", "$5 plus tax CAD", "$5 and $10 CAD", "$5/ea-10/ea CAD", "$34.99 CAN", "CAN$5.99", "RD$500", "CDN $5", "$5 - CAD 7", "$5 to CAD 7", "$5-C$7", "CAD $5, $10", "CAD: $5 / $10", "$5 - CAD$", "C$5ea to $10", "C$5/mo - $10/mo", "CAD 5 to $10", "CAD 5ea - $10", "MXN 5 - $10", "MX$5 - $10", "HK$5 each to $10 each", "5 CAD - $10", "5 (CAD) to $10", "CAD$5ea - $10", "$1,200 CAD; $4.50"]
+    for line in other {check(usd(line).isEmpty,"US dollar label beside another currency: \(line)")}
+    let own:[(String,[Double])] = [("$1.50ea to $2.50ea",[1.5, 2.5]), ("$1.50ea USD",[1.5]), ("$1.50ea - $2.50ea",[1.5, 2.5]), ("$1.50ea (USD)",[1.5]), ("$1.50ea USD to $2.50ea USD",[1.5, 2.5]), ("$24.99 US / $34.99 CAN",[24.99]), ("100 CAD = $73.12",[73.12]), ("$73.12 (C$100)",[73.12]), ("CAD to USD: $73.12",[73.12]), ("$100 USD to CAD",[100.0]), ("US$5 • CAD 7",[5.0]), ("$5 • CAD 7",[5.0]), ("$10, CAD $12",[10.0]), ("($10), GBP £12",[-10.0]), ("CAD$12, $10",[10.0]), ("1,300 CAD; $4.50",[4.5]), ("$5 can",[5.0]), ("$5 AutoCAD",[5.0]), ("Hills Cop • $5",[5.0]), ("Vitamin J $5",[5.0])]
+    for (line,expected) in own {check(usd(line) == expected,"US dollar price beside another currency: \(line), got \(usd(line))")}
+    var count = 0 // "$5 to $6 USD" and "$5, USD - $6" may have no label. That is a missed label, not a wrong one.
+    // "$5-USD" is a credit in receipts, so the sign stays as it was.
+    let seps = [" ", " - ", "-", " – ", " • ", " · ", " / ", ", ", "; ", " | ", ": ", " = ", " ("]
+    let marks = ["CAD", "AUD", "MXN", "CDN", "C$", "CA$", "A$", "MX$"]
+    for unit in ["", " each", "ea", "each", "/ea"] {
+        for sep in seps {
+            func lines(_ mark: String) -> [String] {
+                let tag = sep + mark + (sep == " (" ? ")" : ""), a = "$5" + unit, b = "$6" + unit
+                return [a + tag, a + tag + " to " + b, a + " to " + b + tag, a + tag + " - " + b, a + " - " + b + tag]
+            }
+            for mark in marks { for line in lines(mark) { count += 1; check(usd(line).isEmpty, "US dollar label: \(line)") } }
+            for (i, line) in lines("USD").enumerated() { count += 1; let found = usd(line), all:[Double] = i == 0 ? [5] : [5, 6]; check(found == all || (unit.isEmpty && sep == "-") || (i > 0 && (unit.isEmpty || sep != " ") && found.allSatisfy(all.contains)), "US dollar price: \(line), got \(usd(line))") }
+        }
+    }
+    print("PASS: \(other.count + own.count + count) lines with another currency or a US dollar control")
     // Text on a screen can be long. No line may stop the reader.
     let n = 8000, space = String(repeating:" ",count:n-100), ones = String(repeating:"1",count:n)
     let ranges = String(repeating:"CAD $5-",count:n/7), more = String(repeating:"$5 to ",count:n/6)

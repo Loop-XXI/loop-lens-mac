@@ -104,20 +104,49 @@ public enum LensCore {
 
     // The text beside a match can show that it is not a plain US dollar amount.
     // Then there is no label: a missing label is better than a wrong one.
-    private static let code = words([
+    private static let codes = [
         "AUD", "BBD", "BMD", "BSD", "BZD", "CAD", "FJD", "GYD", "HKD", "JMD", "KYD", "LRD",
-        "NAD", "NZD", "SGD", "SRD", "TTD", "TWD", "XCD", "MXN", "ARS", "CLP", "COP", "DOP",
+        "NAD", "NZD", "SGD", "SRD", "TTD", "TWD", "XCD", "MXN", "ARS", "CLP", "DOP",
         "UYU", "BRL", "CNY", "EUR", "GBP", "JPY", "CHF",
-    ])
+    ]
+    private static let code = words(codes + ["COP"])
     // A unit, and the other end of a range: "$5ea CAD", "$9.99/mo CAD", "$1.2mn-$1.5mn CAD", "CAD $5-$10".
     private static let per = "(?:" + h + "*(?:(?:/|" + anyCase("per") + h + ")" + h + "*(?:[0-9]{1,4}" + h + "?)?[A-Za-z]{1,8}" + ends + "|" + unit + #")\.?(?:"# + h + "*,)?)?"
     private static let signed = #"\$"# + h + #"?(?:[0-9][0-9.,]*|\.[0-9]{1,2})"# + suf
     private static let to = h + "*(?:" + dash + "|" + anyCase("to") + ")" + h + "*"
     private static let notUsdBefore = regex(
-        "(?:^|[^A-Za-z])(?:[ACRS]|(?:AU|CA|CN|HK|MX|NT|NZ|SG)" + h + "?|" + code + h + "*(?::" + h + "*)?)(?:"
+        "(?:^|[^A-Za-z])(?:[ACJRS]|BZ|CAN|EC|RD|TT|(?:AU|CA|CDN|CN|HK|MX|NT|NZ|SG)" + h + "?|" + code + h + "*(?::" + h + "*)?)(?:"
             + signed + per + to + ")?$")
     private static let notUsdAfter = regex(
         "^" + per + "(?:" + to + signed + per + ")?" + h + #"*(?:[(\[]"# + h + "*)?" + code + ends)
+    // Another currency on the line makes each plain "$" on it doubtful: "$1.50ea - CAD", "$5ea CAD to $6ea", "(C$) $5".
+    // Not if that currency has its own amount and is not the end of a range: "100 CAD = $73", "$73 (C$100)", but "$5 - CAD 7".
+    // Codes that can be words count in capitals only.
+    private static let other = "(?:" + words(codes + ["CDN"])
+        + "|COP|BND|SBD|SEK|NOK|DKK|PLN|CZK|HUF|INR|IDR|KRW|MYR|PHP|THB|VND|ZAR|ILS|AED|SAR|RUB|UAH|NGN|PKR|EGP)" + ends
+    private static let otherSign = #"(?:[ACJRS]|AU|BZ|CA|CAN|CDN|CN|EC|HK|MX|NT|NZ|RD|SG|TT)\$"#
+    private static let onLine: NSRegularExpression = {
+        let start = "(?:^" + h + #"*|[^A-Za-z0-9 \t\u00A0\u2007\u2009\u202F]"# + h + "*|[A-Za-z]" + h + "+|" + signed + h + "*)"
+        let mark = other + "(?!(?:" + h + "*:)?" + h + "*[$€£¥]?" + h + #"?\.?[0-9])|"# + otherSign + "(?!" + h + "?[0-9.])"
+        return regex(start + "(?:" + mark + ")|" + signed + per + to + "(?:" + other + "|" + otherSign + ")")
+    }()
+    // "CAD $5, $10": the code before the first price counts for the next ones too.
+    private static let list = regex("(?:^" + h + #"*|[^A-Za-z0-9 \t\u00A0\u2007\u2009\u202F]"# + h + "*|[A-Za-z]" + h + "+)" + other + "(?:" + h + "+|" + h + "*:" + h + #"*)\$"# + h + #"?\.?[0-9]"#)
+    // "CAD 5 - $10", "MX$5 to $10", "5 CAD - $10": the first end of a range names the currency.
+    private static let amount = #"(?:[0-9][0-9.,]*|\.[0-9]{1,2})"# + suf
+    private static let rangeFrom: NSRegularExpression = {
+        let first = "(?:^|[^A-Za-z])(?:" + other + "(?:" + h + "*:)?" + h + #"*\$?|"# + otherSign + ")" + h + "?" + amount + per
+        let last = amount + per + h + #"{0,3}[(\[]?"# + other + per
+        return regex("(?:" + first + "|" + last + #")[)\]]?"# + to + "$")
+    }()
+    // A price that touches its unit gets a label only if the line has no other currency at all.
+    private static let anywhere = regex("(?:^|[^A-Za-z])(?:" + other + "|" + otherSign + ")")
+    private static let touches = regex("^" + unit)
+    // "$34.99 CAN" is a book price. "$5 can" is a drink.
+    private static let canAfter = regex("^" + per + "(?:" + h + #"|[(\[]){0,3}CAN"# + ends)
+    // The price itself says US dollars: "$5 USD", "$5ea (USD)", "$24.99 US", "USD: $5".
+    private static let ownAfter = regex("^" + per + h + #"{0,3}[(\[]?"# + h + "{0,3}(?:" + usdCode + "|US)" + ends)
+    private static let ownBefore = regex("(?:^|[^A-Za-z])(?:" + usdCode + "|US)" + h + #"{0,3}[)\]]?"# + h + "{0,3}:?" + h + "{0,3}$")
     // "$19.99T-Shirt" and "$3M&Ms": the letter starts the next word. "$20M-a-year" and "$2M-US$3M" do not.
     private static let nextWord = regex(
         #"^(?:[-\u2010\u2011]|&)(?!(?:an?|per|plus)"# + ends + #"|[A-Z]{1,3}\$)[A-Za-z]"#)
@@ -136,11 +165,17 @@ public enum LensCore {
     private static let usFirst = regex("^[Uu]")
     private static let letterLast = regex("[A-Za-z]$")
 
+    private static func has(_ rule: NSRegularExpression, _ s: String) -> Bool {
+        rule.firstMatch(in: s, options: [], range: NSRange(location: 0, length: s.utf16.count)) != nil
+    }
+
+    private static func saysOther(_ before: String, _ after: String, onLine: Bool, anywhere: Bool) -> Bool {
+        if has(ownAfter, after) || has(ownBefore, before) { return false }
+        return onLine || has(rangeFrom, before) || (anywhere && has(touches, after)) || has(canAfter, after)
+    }
+
     /// `group` returns the text of a capture group of `re`.
     private static func plainDollars(_ raw: String, _ group: (Int) -> String?, _ before: String, _ after: String) -> Bool {
-        func has(_ rule: NSRegularExpression, _ s: String) -> Bool {
-            rule.firstMatch(in: s, options: [], range: NSRange(location: 0, length: s.utf16.count)) != nil
-        }
         if group(6) != nil { return !has(partBefore, before) }
         if has(has(usFirst, raw) ? letterLast : notUsdBefore, before) { return false }
         let cents = group(2) != nil || group(3) != nil
@@ -167,6 +202,8 @@ public enum LensCore {
         let ns = NSMutableString(string: text)
         toDashes.replaceMatches(in: ns, options: [], range: NSRange(location: 0, length: ns.length), withTemplate: " to ")
         let text = ns as String
+        let isOnLine = has(onLine, text), isAnywhere = has(anywhere, text)
+        let listStart = list.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count))?.range.location ?? .max
         var out: [Amount] = []
         for m in re.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length)) {
             func group(_ i: Int) -> String? {
@@ -179,6 +216,7 @@ public enum LensCore {
             let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
             let after = ns.substring(with: NSRange(location: end, length: min(near, ns.length - end)))
             guard plainDollars(raw, group, before, after) else { continue }
+            if raw.hasPrefix("$") || raw.hasPrefix("§"), saysOther(before, after, onLine: isOnLine || listStart < m.range.location, anywhere: isAnywhere) { continue }
             let usd = group(6) != nil
                 ? value(group(6), group(7), nil)
                 : value(group(1), group(2) ?? group(3), group(4) ?? group(5))
