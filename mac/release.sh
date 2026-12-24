@@ -2,6 +2,8 @@
 # Build the release app for Apple silicon and Intel, zip it and write checksums.
 # It signs ad hoc. It does not install, launch, upload or publish anything.
 # To check a zip, build the same commit with the same toolchain and compare checksums.
+# The compiler does not always lay out one large function of the Intel half in the same way. In about 1 of 20
+# builds the zip has another checksum. If yours differs, build once more before you suspect the source.
 set -euo pipefail
 out=${1:?Specify a new output folder}
 [[ ! -e $out ]] || { echo 'Use a new output folder.' >&2; exit 1; }
