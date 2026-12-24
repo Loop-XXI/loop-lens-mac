@@ -149,11 +149,12 @@ func checkGroupedRanges() {
   }
   for code in ["CAD", "MXN", "AUD", "NZD"] {
     for separator in ["; ", ", ", " | ", " / "] {
-      let next = "$1\u{00A0}200–1\u{202F}300 " + code + separator + "$4.50"
+      let range = "$1\u{00A0}200–1\u{202F}300 " + code + separator, next = range + "US$4.50"
       let p = Reader.matches(next)
       check(
-        p.count == 1 && p[0].0 == 4.5 && p[0].2 == .usd && String(next[p[0].1]) == "$4.50",
+        p.count == 1 && p[0].0 == 4.5 && p[0].2 == .usd && String(next[p[0].1]) == "US$4.50",
         "discarded range cannot qualify the next amount: \(next)")
+      check(Reader.matches(range + "$4.50").isEmpty, "a plain dollar sign beside \(code): \(range)")
     }
   }
   check(Reader.matches("$10–$20").map { $0.0 } == [10, 20], "independent marks")
@@ -175,6 +176,11 @@ func checkRangeOwnership() {
               let current = Reader.matches(input)
               let want = Reader.matches(second)
               total += 1
+              // USDC counts US dollars. Beside any other unit, a plain "$" gets no label.
+              if unit != "USDC" && (second == "$4.50" || second == "-$4.50") {
+                check(current.isEmpty, "plain dollar sign after another currency: \(input)")
+                continue
+              }
               check(
                 current.count == 1 && want.count == 1 && current[0].0 == want[0].0
                   && current[0].2 == want[0].2 && String(input[current[0].1]) == second,
@@ -189,7 +195,7 @@ func checkRangeOwnership() {
     let hit = Reader.matches(text)
     check(hit.count == 1 && hit[0].0 == 4.5 && hit[0].2 == .cad, "fresh explicit prefix")
   }
-  // The later price never gets the range's currency. With "(CAD)" on the line it gets no US label either.
+  // The later price never gets the range's currency.
   check(Reader.matches("$10–$20 (tax) (CAD) $4.50").isEmpty, "range note cannot steal a later price")
   check(
     Reader.matches("$10–$20 (tax) (USD) $4.50").map { $0.0 }.last == 4.5,
