@@ -201,7 +201,7 @@ enum Reader {
     }
     // "$549" at the end of one line and "million" at the start of the next is
     // one amount. A label for 549 dollars would be wrong by six digits.
-    private static let wrappedScale = try! NSRegularExpression(pattern:#"^\h*(?i:thousand|million|billion|trillion|bn|mn)\b"#)
+    private static let wrappedScale = try! NSRegularExpression(pattern:#"^\h*(?:(?i:thousand|million|billion|trillion|bn)|[mMtT]n)\b"#)
     private static let footnotes = Set("*†‡§°¹²³⁴⁵⁶⁷⁸⁹⁰\"”’'™®")
     private static func agreesWithSpacing(_ text: VNRecognizedText, dash: Range<String.Index>, negative: Bool) -> Bool {
         let s = text.string

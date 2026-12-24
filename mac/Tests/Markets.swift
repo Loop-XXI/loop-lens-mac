@@ -306,3 +306,30 @@ func picture(_ values:[String] = scenePrices) -> CGImage {
     }
     print("PASS: 1,440 clock minutes with and without nearby prices, dates, identifiers, units, code and 1x/2x Vision controls")
 }
+
+/// Price forms seen in shops and headlines. The parser must give the printed value or
+/// nothing: a missing label is better than a wrong one.
+func checkPriceForms() {
+    let forms:[(String,[Double])] = [
+        // A letter after a space is a size or a word. A letter that touches the
+        // number is a multiplier only if it does not start the next word.
+        ("$19.99 T-Shirt",[19.99]),("Tee $25 M",[25]),("$3 M&Ms",[3]),("$10 K-Cup pods",[10]),("$5 B-side",[5]),
+        ("$19.99T-Shirt",[]),("$3M&Ms",[]),("$10K-Cup pods",[]),("$5B-side",[]),("€3M&Ms",[]),
+        ("$20M-a-year deal",[2e7]),("$1M-plus homes",[1e6]),("$2M-US$3M",[2e6,3e6]),("$1.2M-$1.5M",[1_200_000,1_500_000]),
+        ("$10K+",[10_000]),("$5M/year",[5e6]),("£3bn",[3e9]),
+        // Multiplier words, in any case, also short ones and after a wide space.
+        ("$8 Billion Deal",[8e9]),("$5 MILLION",[5e6]),("$2.5 bn",[2.5e9]),("$1.2 mn",[1_200_000]),("€1.2mn",[1_200_000]),
+        ("£2 tn",[2e12]),("$1.5  million",[1_500_000]),("$12 TN",[12]),("$5 hundred",[]),("$3 lakh",[]),("$2 crore",[]),
+        ("$1–2 mn",[]),
+        // Cents without dollars, and prices that touch a unit.
+        ("$.99",[0.99]),("$ .50",[0.5]),("£.75",[0.75]),("$.995",[]),(".99",[]),("v.99",[]),("-$.50",[-0.5]),
+        ("$1.50ea",[1.5]),("$5each",[5]),("$20OFF",[20]),("$5easy",[]),("$.99-1.99",[]),("$.99-$1.99",[0.99,1.99]),
+        // Half of a split price is not a price.
+        ("$12 .99",[]),("$ 1,299 .99",[]),("$12. 99",[]),("$12 ,99",[]),("$12, 3 left",[12])
+    ]
+    for (text,expected) in forms {
+        let found = Reader.matches(text).map{$0.0}
+        check(found == expected,"price form \(text): expected \(expected), got \(found)")
+    }
+    print("PASS: \(forms.count) price forms from shops and headlines")
+}

@@ -4,15 +4,18 @@ import Foundation
 // number is never a price. Unknown or conflicting markers fail closed.
 extension Reader {
     typealias MoneyMatch = (Double, Range<String.Index>, Fiat)
-    private static let numeric = try! NSRegularExpression(pattern:#"[0-9]+(?:[.,'’\u202F\u00A0\u2009\u2007][0-9]+| [0-9]{3}(?![0-9]))*"#)
+    // The second form is cents without dollars, "$.99", and needs a sign before it.
+    private static let numeric = try! NSRegularExpression(pattern:#"(?:[0-9]+(?:[.,'’\u202F\u00A0\u2009\u2007][0-9]+| [0-9]{3}(?![0-9]))*|(?:(?<=[$€£])|(?<=[$€£]\h))\.[0-9]{1,2}(?![0-9]))"#)
     private static let prefix = try! NSRegularExpression(pattern:#"(?<![\p{L}\p{N}_\p{Sc}])((?i:(?:USD|CAD|AUD)\h*[−-]?\h*\$|EUR\h*[−-]?\h*€|GBP\h*[−-]?\h*£|JPY\h*[−-]?\h*[¥￥]|(?:US|CA|AU)\h?\$|JP\h?[¥￥]|[AC]\$|USD|EUR|GBP|CAD|AUD|CHF|JPY)|[$€£¥￥])\h*([−-]?)\h*$"#)
-    private static let postfix = try! NSRegularExpression(pattern:#"^(?:\h?((?i:thousand|million|billion|trillion|bn))\b|((?i:mm|[kmbt]))\b)?(?:\h*([A-Za-z]{3,4}|[€£¥￥])(?![\p{L}\p{N}_]))?"#)
+    // A touching letter that starts the next word is not a multiplier: "$19.99T-Shirt", "$3M&Ms".
+    // "TN" and "MN" in capitals after a price are states.
+    private static let postfix = try! NSRegularExpression(pattern:#"^(?:\h{0,2}((?i:thousand|million|billion|trillion|bn)|[mMtT]n)\b|((?i:mm|[kmbt]))\b(?!(?:[-\u2010\u2011]|&)(?!(?:an?|per|plus)\b|[A-Z]{1,3}[$€£¥￥])\p{L}))?(?:\h*([A-Za-z]{3,4}|[€£¥￥])(?![\p{L}\p{N}_]))?"#)
     // A code between two amounts belongs to the next price in "USD 10 CAD 12",
     // but to the current price in "10 USD 12 CAD" or "$10 CAD 20% off".
     private static let followingAmount = try! NSRegularExpression(pattern:#"^\h*[0-9]+(?:[.,'’][0-9]+)*"#)
     private static let currencyCodes = Set(Locale.Currency.isoCurrencies.map { $0.identifier }).union(Locale.commonISOCurrencyCodes).union(["BTC","XBT","CNH","RMB","USDT","USDC","CDN"])
     private static let foreignPrefix = try! NSRegularExpression(pattern:#"(?:^|[^A-Za-z])(?i:AU|CA|HK|NZ|SG|MX|NT|CN|RMB|R|S|[A-Z]{3,4})\h*[−-]?\h*$"#)
-    private static let multi:[String:Double] = ["k":1e3,"thousand":1e3,"m":1e6,"mm":1e6,"million":1e6,"b":1e9,"bn":1e9,"billion":1e9,"t":1e12,"trillion":1e12]
+    private static let multi:[String:Double] = ["k":1e3,"thousand":1e3,"m":1e6,"mm":1e6,"mn":1e6,"million":1e6,"b":1e9,"bn":1e9,"billion":1e9,"t":1e12,"tn":1e12,"trillion":1e12]
     private static let groupedUS = try! NSRegularExpression(pattern:#"^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$"#)
     private static let groupedEU = try! NSRegularExpression(pattern:#"^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]{1,2})?$"#)
     private static let spaced = try! NSRegularExpression(pattern:#"^[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?$"#)
@@ -32,6 +35,7 @@ extension Reader {
         guard raw.utf8.count <= 48 else {return nil}
         let n = raw.map { $0.isWhitespace ? " " : String($0) }.joined()
         if code == .jpy && n.contains(".") {return nil}
+        if n.first == "." {return Double("0"+n).flatMap{$0 > 0 ? $0 : nil}}
         var plain = n
         func fits(_ expr:NSRegularExpression, _ text:String) -> Bool {
             expr.firstMatch(in:text,range:NSRange(text.startIndex...,in:text)) != nil
@@ -61,7 +65,7 @@ extension Reader {
     private static let priceRange: NSRegularExpression = {
         // Reuse the tokenizer for both endpoints. A separate, more limited
         // number pattern here would leak a partial USD price for "$10–1 200 MXN".
-        let scale = #"(?:\h?(?:thousand|million|billion|trillion|bn|mm|[kmbt])\b)?"#
+        let scale = #"(?:\h{0,2}(?:thousand|million|billion|trillion|bn|[mt]n|mm|[kmbt])\b)?"#
         let endpoint = numeric.pattern + scale
         let separator = #"\h*(?:[-\u2010-\u2015\u2212]|\bto\b)\h*"#
         return try! NSRegularExpression(pattern: #"(?i)[$€£¥￥]\h*"# + endpoint + separator +
@@ -292,7 +296,7 @@ extension Reader {
             }
             if after.range(of:#"(?i)^\h*(?:[%％]|kr\b|CDN\b|CR\b|DR\b)"#,options:.regularExpression) != nil {continue}
             if tail == nil && after.range(of:#"^,?\h+[0-9]{3}(?![0-9%％])"#,options:.regularExpression) != nil {continue}
-            if after.range(of:#"^(?:\.\h*[0-9]|,[0-9]|[\p{L}\p{N}_])"#,options:.regularExpression) != nil {continue}
+            if after.range(of:#"^(?:\h*\.\h*[0-9]|\h*,[0-9]|(?!(?i:ea|each|off)(?![\p{L}\p{N}_]))[\p{L}\p{N}_])|^\h*(?i:hundred|lakhs?|crores?)\b"#,options:.regularExpression) != nil {continue}
             let innerNegative = (pre?.range(at:2).length ?? 0) > 0 || head?.contains("-") == true || head?.contains("−") == true
             var negative = innerNegative
             // A terminal receipt sign is different from a separator or from
