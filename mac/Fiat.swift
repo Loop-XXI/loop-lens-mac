@@ -95,26 +95,36 @@ extension Reader {
     private static let otherCurrency = #"(?:(?i:AUD|BBD|BMD|BSD|BZD|CAD|FJD|GYD|HKD|JMD|KYD|LRD|NAD|NZD|SGD|SRD|TTD|TWD|XCD|MXN|ARS|CLP|DOP|UYU|BRL|CNY|EUR|GBP|JPY|CHF|CDN)|COP|BND|SBD|SEK|NOK|DKK|PLN|CZK|HUF|INR|IDR|KRW|MYR|PHP|THB|VND|ZAR|ILS|AED|SAR|RUB|UAH|NGN|PKR|EGP)(?![A-Za-z])"#
     private static let otherSign = #"(?:[ABCGJLNRST]|AR|AU|AUS|BB|BZ|CA|CAN|Can|CDN|CI|CN|COL|EC|HK|MEX|Mex|MX|NT|NZ|RD|SG|TT)\$(?![A-Za-z])"#
     private static let otherName = #"(?i:pesos?|(?:canadian|australian|zealand|kong|singapore|jamaican|taiwan)\h{1,3}dollars?)(?![A-Za-z])"#
-    private static let otherAnywhere = try! NSRegularExpression(pattern:"(?:^|[^A-Za-z]|[0-9/ ](?i:ea|each|off|mo|yr))(?:" + otherCurrency + "|" + otherSign + "|" + otherName + ")")
+    private static let otherAnywhere = try! NSRegularExpression(pattern:"(?:^|[^A-Za-z]|[0-9/ ](?i:ea|each|off|mo|yr|x))(?:" + otherCurrency + "|" + otherSign + "|" + otherName + ")")
     // Only a direct conversion keeps the "$": "100 CAD = $73", "$73 (C$100)". Not "2 x 5 CAD = $10", "$5 = 2 CAD items", "CAD 6 ($1.20/100 g)".
     private static let amountText = #"(?:[0-9][0-9.,]*(?:\h[0-9]{3}(?![0-9])){0,4}|\.[0-9]{1,2})(?:\h{0,2}(?i:thousand|million|billion|trillion|bn|[mt]n|mm|[kmbt]))?"#
     private static let perUnit = #"(?:\h*(?i:(?:/|per\h)\h*(?:[0-9]{1,4}\h?)?[a-z]{1,8}|ea|each|off)(?![A-Za-z])\.?(?:\h*,)?)?"#
     private static let otherPrice = "(?:" + otherCurrency + #"\h{0,3}[$€£¥￥]?\h?"# + amountText + "|" + otherSign + #"\h?"# + amountText + "|" + amountText + #"\h{0,3}"# + otherCurrency + ")"
     private static let equals = #"\h{0,3}(?:[=≈]\h{0,3}[~≈]?|[(\[]\h{0,3}[=~≈])\h{0,3}"#
-    private static let equalsOrBracket = "(?:" + equals + #"|\h{0,3}[(\[]\h{0,3})"#
-    private static let pairBefore = try! NSRegularExpression(pattern:#"(?:^\h*|[^A-Za-z0-9\h.,+*×/'’-]\h*|[A-WYZa-wyz]\h+)"# + otherPrice + equals + "[-−+]?$")
-    private static let pairAfter = try! NSRegularExpression(pattern:"^" + equalsOrBracket + otherPrice + #"\h{0,3}(?:$|[)\]|]|[,;.](?:\h|$))"#)
+    // A sum is not a conversion: "2 x $5 CAD = $10", "3 @ $2.50 = 7.50 CAD". So "=" needs a left side without another number or sign of arithmetic.
+    private static let math = "+*×/÷@#%"
+    private static let mathWord = "(?:[0-9][xX]|(?:^|[^A-Za-z])(?i:x|times|by|at|plus|minus|each|per|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen|pair)(?![A-Za-z]))"
+    private static let noMath = "^(?!.*" + mathWord + ")[^0-9$€£¥￥" + math + "]*"
+    private static let pairBefore = try! NSRegularExpression(pattern:noMath + #"(?:^\h*|[^A-Za-z0-9\h.,+*×/'’-]\h*|[A-Za-z]\h+)(?:[$€£¥￥]\h?)?"# + otherPrice + equals + "[-−+]?$")
+    private static let pairEnd = otherPrice + #"\h{0,3}(?:$|[)\]|]|[,;.](?:\h|$))"#
+    private static let equalsAfter = try! NSRegularExpression(pattern:"^" + equals + pairEnd)
+    private static let bracketAfter = try! NSRegularExpression(pattern:#"^\h{0,3}[(\[]\h{0,3}"# + pairEnd)
+    private static let noMathBefore = try! NSRegularExpression(pattern:noMath + "$")
+    private static let mathBefore = try! NSRegularExpression(pattern:"(?:[" + math + "]|" + mathWord + #")\h*$"#)
     // "CAD: 2 for $5", "CAD 3 bottles $10" and "2 CAD items": the number counts things. "CAD 20 or $15" and "CAD 20 for 2 nights" are prices.
     private static let items = #"\h{0,3}-?\h{0,3}(?i:item|items|pc|pcs|piece|pieces|pack|packs|unit|units|ct|count)(?![A-Za-z])"#
-    private static let things = #"\h{0,3}-?\h{0,3}(?!(?i:and|or|to|each|ea|per|plus|a|us|usd)(?![A-Za-z]))[A-Za-z]{1,16}(?:\h{1,2}[A-Za-z]{1,16}){0,2}:?\h{0,2}[$€£¥￥]"#
+    private static let anyCode = "(?:(?i:USD)(?![A-Za-z])|" + otherCurrency + ")"
+    private static let codePrice = "(?:" + anyCode + #"\h{0,3}[$€£¥￥]?\h?[0-9.]|US\h?\$|"# + otherSign + #"|[0-9][0-9.,]*\h{0,3}"# + anyCode + ")"
+    private static let things = #"\h{0,3}-?\h{0,3}(?!(?i:and|or|to|each|ea|per|plus|a|us|usd)(?![A-Za-z]))[A-Za-z]{1,16}(?:\h{1,2}[A-Za-z]{1,16}){0,4}(?:\h{0,2}(?:[:=/]|[-\u2010-\u2015\u2212])?\h{0,2}[$€£¥￥]|(?:\h{0,2}(?:[:=/]|[-\u2010-\u2015\u2212])\h{0,2}|\h{1,3})"# + codePrice + ")"
     private static let itemsAfter = try! NSRegularExpression(pattern:"^" + items)
-    private static let countAfter = try! NSRegularExpression(pattern:"^(?:" + items + "|" + things + #"|\h{0,3}(?i:for)\h{0,3}[0-9.,]+\h{0,3}(?:$|[,;)])|\h{0,3}[xX×*@]\h{0,3}[A-Z]{0,3}[$€£¥￥]?\h?[0-9.]|\h{0,3}/[A-Z]{0,3}[$€£¥￥])"#)
+    private static let countAfter = try! NSRegularExpression(pattern:"^(?:" + items + "|" + things + #"|\h{0,3}(?i:for)\h{0,3}[0-9.,]+\h{0,3}(?:$|[,;)])|\h{0,3}[xX×*@]\h{0,3}[A-Z]{0,3}\h?[$€£¥￥]?\h?[0-9.]|\h{0,3}/\h{0,3}(?:[A-Z]{0,3}\h?[$€£¥￥]|"# + codePrice + "))")
     // "$34.99 CAN" is a book price. "$5 can" is a drink.
     private static let canAfter = try! NSRegularExpression(pattern:"^" + perUnit + #"(?:\h|[(\[]){0,3}CAN(?![A-Za-z])"#)
     // The price itself says US dollars: "$5ea (USD)", "$24.99 US", "USD: $5".
     private static let ownAfter = try! NSRegularExpression(pattern:"^" + perUnit + #"\h{0,3}[(\[]?\h{0,3}(?:(?i:USD)|US)(?![A-Za-z])"#)
     private static let ownBefore = try! NSRegularExpression(pattern:#"(?:^|[^A-Za-z])(?:(?i:USD)|US)\h{0,3}[)\]]?\h{0,3}:?\h{0,3}$"#)
     private static let afterPrice = try! NSRegularExpression(pattern:#"\$\h?"# + amountText + perUnit + #"[\h,;:=|/•·)(\]\[\u2010-\u2015-]*$"#)
+    private static let timesDollar = try! NSRegularExpression(pattern:#"[0-9]\h*[xX]\$\h?$"#) // "12x$5"
     private static let separatorEnd = try! NSRegularExpression(pattern:#"[,;:=|/•·)(\]\[\u2010-\u2015-]\h*$"#)
     private static func has(_ rule:NSRegularExpression, _ s:String) -> Bool {
         rule.firstMatch(in:s,range:NSRange(s.startIndex...,in:s)) != nil
@@ -127,7 +137,8 @@ extension Reader {
         // The original text: brackets around a currency are spaces in the other one.
         let from = max(0,price.location-64), end = NSMaxRange(price)
         let rawLeft = raw.substring(with:NSRange(location:from,length:price.location-from))
-        return !has(pairBefore,rawLeft) && !has(pairAfter,raw.substring(with:NSRange(location:end,length:min(64,raw.length-end))))
+        let rawRight = raw.substring(with:NSRange(location:end,length:min(64,raw.length-end)))
+        return !has(pairBefore,rawLeft) && !(has(equalsAfter,rawRight) && has(noMathBefore,rawLeft)) && !(has(bracketAfter,rawRight) && !has(mathBefore,rawLeft))
     }
     static func matches(_ text:String) -> [MoneyMatch] {
         guard text.utf16.count < 8192, text.contains(where:{$0.isNumber}) else {return []}
@@ -282,6 +293,7 @@ extension Reader {
         let anywhere = has(otherAnywhere,raw)
         var result:[MoneyMatch] = []
         var consumed = 0
+        var unlabeledEnd = -1 // the end of a plain "$" price that got no label
         for token in numeric.matches(in:text,range:NSRange(location:0,length:src.length)) {
             let digits = token.range, end = NSMaxRange(digits)
             guard digits.location >= consumed else {continue}
@@ -291,6 +303,7 @@ extension Reader {
             let left = src.substring(with:NSRange(location:consumed,length:digits.location-consumed)) as NSString
             let right = src.substring(from:end) as NSString
             let pre = prefix.firstMatch(in:left as String,range:NSRange(location:0,length:left.length))
+            if pre == nil && has(timesDollar,left as String) {unlabeledEnd = end}
             guard let post = postfix.firstMatch(in:right as String,range:NSRange(location:0,length:right.length)) else {continue}
             let head = pre.map{left.substring(with:$0.range(at:1))}
             var tail = post.range(at:3).location == NSNotFound ? nil : right.substring(with:post.range(at:3))
@@ -337,7 +350,7 @@ extension Reader {
             }
             // "C$5 to $10" and "CAD $5-$10": the first sign may count for both prices.
             if head == "$", tail == nil, let last = result.last, last.2 == .cad || last.2 == .aud,
-               NSMaxRange(NSRange(last.1,in:text)) == consumed, joins(pending) {continue}
+               NSMaxRange(NSRange(last.1,in:text)) == consumed, joins(pending) {unlabeledEnd = end;continue}
             let explicit = tail.flatMap(code), lead = head.flatMap(code)
             if let a=lead,let b=explicit,a != b, !(head == "$" && (b == .cad || b == .aud)) {
                 // A rejected suffix cannot reappear as the prefix of a quantity.
@@ -370,7 +383,7 @@ extension Reader {
             // "$5ea USD - $6ea" is a range, and the code belongs to its first price. "$5, USD - $6" can be two things.
             var rangeEnd = false
             if let head, head.range(of:#"^[A-Za-z]{3}\h+[-−]\h+[$€£¥￥]$"#,options:.regularExpression) != nil, has(afterPrice,String(before.suffix(64))) {
-                guard currency == .usd, !has(separatorEnd,before) else {continue}
+                guard currency == .usd, !has(separatorEnd,before) else {unlabeledEnd=finish;continue}
                 rangeEnd = true;start += head.utf16.count-1
             }
             let innerNegative = !rangeEnd && ((pre?.range(at:2).length ?? 0) > 0 || head?.contains("-") == true || head?.contains("−") == true)
@@ -395,8 +408,8 @@ extension Reader {
                 if let open = leftSide.lastIndex(where:{!$0.isWhitespace}), leftSide[open] == "(",
                    let close = remainder.firstIndex(where:{!$0.isWhitespace}), remainder[close] == ")",
                    // "$73 (CAD 100)" is one price in two currencies, not a refund.
-                   !(!negative && result.last.map{$0.2 != currency && NSMaxRange(NSRange($0.1,in:text)) == consumed} == true &&
-                     src.substring(with:NSRange(location:consumed,length:start-consumed)).trimmingCharacters(in:.whitespaces) == "(") {
+                   !(!negative && (unlabeledEnd >= consumed ? currency != .usd : result.last.map{$0.2 != currency && NSMaxRange(NSRange($0.1,in:text)) == consumed} == true) &&
+                     src.substring(with:NSRange(location:max(consumed,unlabeledEnd),length:start-max(consumed,unlabeledEnd))).trimmingCharacters(in:.whitespaces) == "(") {
                     let prior = leftSide[..<open].trimmingCharacters(in:.whitespaces)
                     negative=true;start=leftSide.utf16.distance(from:leftSide.startIndex,to:open)
                     finish+=remainder[..<remainder.index(after:close)].utf16.count
@@ -417,7 +430,7 @@ extension Reader {
             }
             if hasNotes && annotated(src,from:consumed,start:start,finish:finish) {consumed=finish;continue}
             // "(-$10) CAD" has found its currency by now.
-            if doubtful && currency == .usd {continue}
+            if doubtful && currency == .usd {unlabeledEnd=finish;continue}
             guard amount.isFinite,let span=Range(NSRange(location:start,length:finish-start),in:text) else {continue}
             result.append((negative ? -amount:amount,span,currency));consumed=finish
         }

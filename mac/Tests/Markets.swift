@@ -346,7 +346,14 @@ func checkPriceForms() {
     for line in other {check(usd(line).isEmpty,"US dollar label beside another currency: \(line)")}
     let own:[(String,[Double])] = [("$1.50ea to $2.50ea",[1.5, 2.5]), ("$1.50ea USD",[1.5]), ("$1.50ea - $2.50ea",[1.5, 2.5]), ("$1.50ea (USD)",[1.5]), ("$1.50ea USD to $2.50ea USD",[1.5, 2.5]), ("$24.99 US / $34.99 CAN",[24.99]), ("100 CAD = $73.12",[73.12]), ("$73.12 (C$100)",[73.12]), ("CAD to USD: $73.12",[73.12]), ("$100 USD to CAD",[100.0]), ("US$5 • CAD 7",[5.0]), ("CAD: 20% off $.99 USD",[0.99]), ("100 CAD = $73",[73.0]), ("$73 = 100 CAD",[73.0]), ("CAD 100 = $73",[73.0]), ("$73 (CAD 100)",[73.0]), ("1 000 CAD = $730",[730.0]), ("CAD 100 (≈ $73)",[73.0]), ("C$100 (= $73)",[73.0]), ("USD 2 for $5",[5.0]), ("USD: 3 bottles $10",[10.0]), ("USD 3 bottles $10",[10.0]), ("USD 2 x $5",[5.0]), ("2 USD items",[]), ("USD 20 or $15",[20.0, 15.0]), ("USD 20 for 2 nights",[20.0]), ("USD 20 each, $5",[20.0, 5.0]), ("USD 1,299 laptop",[1299.0]), ("$5 can",[5.0]), ("$5 AutoCAD",[5.0]), ("Hills Cop • $5",[5.0]), ("Vitamin J $5",[5.0])]
     for (line,expected) in own {check(usd(line) == expected,"US dollar price beside another currency: \(line), got \(usd(line))")}
-    let whole:[(String,[(Double,Fiat)])] = [("All prices in CAD: 20% off $.99",[]), ("CAD: 2 for $.99",[]), ("CAD 2 for $5",[]), ("CAD: 3 x $5",[]), ("CAD 2 items $5",[]), ("CAD 6-pack $9",[]), ("$5 = 2 CAD items",[]), ("CAD: 2 = $5",[]), ("CAD 12 units",[]),("CAD 3 bottles $10",[]),("CAD 3 pairs for $10",[]),("CAD 2 @ $5",[]),("CAD 2/$5",[]),("CAD 20 or $15",[(20.0,.cad)]),("CAD 20 each, $5",[(20.0,.cad)]), ("CAD 2 for C$5",[(5.0,.cad)]), ("CAD 20 for 2 nights",[(20.0,.cad)]), ("CAD 20 each",[(20.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("EUR 1 000 - $2,000",[(1000.0,.eur)]), ("1 000 CAD - $2,000",[(1000.0,.cad)]), ("CAD 5, $4",[(5.0,.cad)]), ("C$5, $10",[(5.0,.cad)]), ("$73 (CAD 100)",[(73.0,.usd), (100.0,.cad)]), ("$73 (C$100)",[(73.0,.usd), (100.0,.cad)]), ("$73 ($10)",[(73.0,.usd), (-10.0,.usd)]), ("(CAD 100)",[(-100.0,.cad)]), ("CAD: 20% off $.99 USD",[(0.99,.usd)]), ("100 CAD = $73",[(73.0,.usd)]), ("$73 = 100 CAD",[(73.0,.usd)])]
+    let whole:[(String,[(Double,Fiat)])] = [("All prices in CAD: 20% off $.99",[]), ("CAD: 2 for $.99",[]), ("CAD 2 for $5",[]), ("CAD: 3 x $5",[]), ("CAD 2 items $5",[]), ("CAD 6-pack $9",[]), ("$5 = 2 CAD items",[]), ("CAD: 2 = $5",[]), ("CAD 12 units",[]),("CAD 3 bottles $10",[]),("CAD 3 pairs for $10",[]),("CAD 2 @ $5",[]),("CAD 2/$5",[]),("CAD 20 or $15",[(20.0,.cad)]),("CAD 20 each, $5",[(20.0,.cad)]), ("CAD 2 for C$5",[(5.0,.cad)]), ("CAD 20 for 2 nights",[(20.0,.cad)]), ("CAD 20 each",[(20.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("CAD 1 000 - $2,000",[(1000.0,.cad)]), ("EUR 1 000 - $2,000",[(1000.0,.eur)]), ("1 000 CAD - $2,000",[(1000.0,.cad)]), ("CAD 5, $4",[(5.0,.cad)]), ("C$5, $10",[(5.0,.cad)]), ("$73 (CAD 100)",[(73.0,.usd), (100.0,.cad)]), ("$73 (C$100)",[(73.0,.usd), (100.0,.cad)]), ("$73 ($10)",[(73.0,.usd), (-10.0,.usd)]), ("(CAD 100)",[(-100.0,.cad)]), ("CAD: 20% off $.99 USD",[(0.99,.usd)]), ("100 CAD = $73",[(73.0,.usd)]), ("$73 = 100 CAD",[(73.0,.usd)]),
+        ("2 x $5 CAD = $10",[]), ("2 × $5 CAD = $10",[]), ("3 @ $2.50 CAD = $7.50",[]), ("3 @ $2.50 = 7.50 CAD",[(7.5,.cad)]),
+        ("3 @ $2.50 (7.50 CAD)",[(7.5,.cad)]), ("2 x $5 (CAD 10)",[(10.0,.cad)]), ("12x$5 ($60 CAD)",[(60.0,.cad)]), ("CAD 5 - $10 (CAD 7)",[(5.0,.cad), (7.0,.cad)]),
+        ("$10, (CAD 7)",[(-7.0,.cad)]), ("$73 (C$100)",[(73.0,.usd), (100.0,.cad)]), ("$100 CAD = $73",[(73.0,.usd)]), ("CAD 100 (≈ $73)",[(100.0,.cad), (73.0,.usd)]),
+        ("CAD 3 bottles for CAD 10",[(10.0,.cad)]), ("CAD 3 bottles for 10 CAD",[(10.0,.cad)]), ("CAD 2 / C$5",[(5.0,.cad)]), ("CAD 2 / CAD 5",[(5.0,.cad)]),
+        ("CAD 20% off CAD 5",[(5.0,.cad)]), ("AUD 3 @ AUD 5",[(5.0,.aud)]), ("CAD 2 @ CAD $5",[(5.0,.cad)]), ("USD 20% off $5",[(5.0,.usd)]),
+        ("USD 12.5% off $80",[(80.0,.usd)]), ("USD 2 / $5",[(5.0,.usd)]), ("USD 2 @ USD $5",[(5.0,.usd)]), ("USD 3 bottles for USD 10",[(10.0,.usd)]),
+        ("USD 20 = CAD 27",[(20.0,.usd), (27.0,.cad)]), ("USD 20 or USD 15",[(20.0,.usd), (15.0,.usd)]), ("CAD 20 - CAD 30",[(20.0,.cad), (30.0,.cad)])]
     for (line,want) in whole {let got = Reader.matches(line).map{($0.0,$0.2)};check(got.elementsEqual(want,by:{$0 == $1}),"amounts and currencies: \(line), got \(got)")}
     var count = 0 // "$5 to $6 USD" and "$5, USD - $6" may have no label. That is a missed label, not a wrong one.
     // "$5-USD" is a credit in receipts, so the sign stays as it was.
@@ -362,6 +369,18 @@ func checkPriceForms() {
             for (i, line) in lines("USD").enumerated() { count += 1; let found = usd(line), all:[Double] = i == 0 ? [5] : [5, 6]; check(found == all || (unit.isEmpty && sep == "-") || (i > 0 && (unit.isEmpty || sep != " ") && found.allSatisfy(all.contains)), "US dollar price: \(line), got \(usd(line))") }
         }
     }
+    // A sum is not a conversion: no US dollar label, no label on the count, and no refund.
+    func sum(_ line:String, _ code:String) {
+        let got = Reader.matches(line).map{($0.0,$0.2)}
+        count += 1; check(got.allSatisfy{$0.1.rawValue.uppercased() == code && ($0.0 == 5 || $0.0 == 30)},"a sum: \(line), got \(got)")
+    }
+    for count in ["2", "12"] { for op in [" x ", "x", " × ", " * ", " @ ", " times "] { for code in ["CAD", "AUD"] {
+        func forms(_ n: Int) -> [String] {
+            ["\(n) \(code)", "$\(n) \(code)", "\(code) \(n)", "\(code) $\(n)", "\(code)\(n)", "\(code.prefix(1))$\(n)", "\(code.prefix(2))$\(n)"]
+        }
+        for price in forms(5) { for join in [" = ", "=", " ≈ "] { sum(count + op + price + join + "$30", code) } }
+        for total in forms(30) { for end in [" = \(total)", " (\(total))"] { sum(count + op + "$5" + end, code) } }
+    } } }
     print("PASS: \(other.count + own.count + whole.count + count) lines with another currency or a US dollar control")
     // Text on a screen can be long. No line may stop the reader.
     let n = 8000, space = String(repeating:" ",count:n-100), ones = String(repeating:"1",count:n)

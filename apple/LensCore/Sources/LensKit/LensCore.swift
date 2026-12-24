@@ -128,7 +128,7 @@ public enum LensCore {
         + words(["canadian", "australian", "zealand", "kong", "singapore", "jamaican", "taiwan"]) + h + "{1,3}"
         + words(["dollar", "dollars"]) + ")" + ends
     private static let anywhere = regex(
-        "(?:^|[^A-Za-z]|[0-9/ ]" + words(["ea", "each", "off", "mo", "yr"]) + ")(?:" + other + "|" + otherSign + "|" + otherName + ")")
+        "(?:^|[^A-Za-z]|[0-9/ ]" + words(["ea", "each", "off", "mo", "yr", "x"]) + ")(?:" + other + "|" + otherSign + "|" + otherName + ")")
     // Only a direct conversion keeps the "$": "100 CAD = $73", "$73 (C$100)". Not "2 x 5 CAD = $10", "$5 = 2 CAD items", "CAD 6 ($1.20/100 g)".
     private static let amount = "(?:[0-9][0-9.,]*(?:" + h + #"[0-9]{3}(?![0-9])){0,4}|\.[0-9]{1,2})"# + suf
     private static let otherPrice: String = {
@@ -137,12 +137,21 @@ public enum LensCore {
         return "(?:" + codeFirst + "|" + signFirst + "|" + amount + h + "{0,3}" + other + ")"
     }()
     private static let equals = h + "{0,3}(?:[=≈]" + h + #"{0,3}[~≈]?|[(\[]"# + h + "{0,3}[=~≈])" + h + "{0,3}"
-    private static let equalsOrBracket = "(?:" + equals + "|" + h + #"{0,3}[(\[]"# + h + "{0,3})"
+    // A sum is not a conversion: "2 x $5 CAD = $10", "3 @ $2.50 = 7.50 CAD". So "=" needs a left side without another number or sign of arithmetic.
+    private static let math = "+*×/÷@#%"
+    private static let mathWord = "(?:[0-9][xX]|(?:^|[^A-Za-z])" + words([
+        "x", "times", "by", "at", "plus", "minus", "each", "per", "two", "three", "four", "five",
+        "six", "seven", "eight", "nine", "ten", "twelve", "dozen", "pair",
+    ]) + ends + ")"
+    private static let noMath = "^(?!.*" + mathWord + ")[^0-9$€£¥" + math + "]*"
     private static let pairBefore = regex(
-        "(?:^" + h + #"*|[^A-Za-z0-9 \t\u00A0\u2007\u2009\u202F.,+*×/'’-]"# + h + "*|[A-WYZa-wyz]" + h + "+)"
+        noMath + "(?:^" + h + #"*|[^A-Za-z0-9 \t\u00A0\u2007\u2009\u202F.,+*×/'’-]"# + h + "*|[A-Za-z]" + h + "+)(?:[$€£¥]" + h + "?)?"
             + otherPrice + equals + "$")
-    private static let pairAfter = regex(
-        "^" + equalsOrBracket + otherPrice + h + #"{0,3}(?:$|[)\]|]|[,;.](?:"# + h + "|$))")
+    private static let pairEnd = otherPrice + h + #"{0,3}(?:$|[)\]|]|[,;.](?:"# + h + "|$))"
+    private static let equalsAfter = regex("^" + equals + pairEnd)
+    private static let bracketAfter = regex("^" + h + #"{0,3}[(\[]"# + h + "{0,3}" + pairEnd)
+    private static let noMathBefore = regex(noMath + "$")
+    private static let mathBefore = regex("(?:[" + math + "]|" + mathWord + ")" + h + "*$")
     // "$34.99 CAN" is a book price. "$5 can" is a drink.
     private static let canAfter = regex("^" + per + "(?:" + h + #"|[(\[]){0,3}CAN"# + ends)
     // The price itself says US dollars: "$5 USD", "$5ea (USD)", "$24.99 US", "USD: $5".
@@ -163,14 +172,24 @@ public enum LensCore {
     // "USD 2 for $5", "USD 3 bottles $10" and "2 USD items": the number counts things. "USD 20 or $15" and "USD 20 for 2 nights" are prices.
     private static let items = h + "{0,3}-?" + h + "{0,3}"
         + words(["item", "items", "pc", "pcs", "piece", "pieces", "pack", "packs", "unit", "units", "ct", "count"]) + ends
+    private static let anyCode = "(?:" + usdCode + ends + "|" + other + ")"
+    private static let codePrice: String = {
+        let codeFirst = anyCode + h + "{0,3}[$€£¥]?" + h + "?[0-9.]"
+        return "(?:" + codeFirst + "|US" + h + #"?\$|"# + otherSign + "|[0-9][0-9.,]*" + h + "{0,3}" + anyCode + ")"
+    }()
+    private static let joiner = "(?:[:=/]|" + dash + ")"
     private static let things = h + "{0,3}-?" + h + "{0,3}(?!" + words(["and", "or", "to", "each", "ea", "per", "plus", "a", "us", "usd"]) + ends
-        + ")[A-Za-z]{1,16}(?:" + h + "{1,2}[A-Za-z]{1,16}){0,2}:?" + h + "{0,2}[$€£¥]"
+        + ")[A-Za-z]{1,16}(?:" + h + "{1,2}[A-Za-z]{1,16}){0,4}(?:" + h + "{0,2}" + joiner + "?" + h + "{0,2}[$€£¥]|(?:"
+        + h + "{0,2}" + joiner + h + "{0,2}|" + h + "{1,3})" + codePrice + ")"
     private static let itemsAfter = regex("^" + items)
     private static let countAfter: NSRegularExpression = {
         let forNumber = h + "{0,3}" + anyCase("for") + h + "{0,3}[0-9.,]+" + h + "{0,3}(?:$|[,;)])"
-        let times = h + "{0,3}[xX×*@]" + h + "{0,3}[A-Z]{0,3}[$€£¥]?" + h + "?[0-9.]"
-        return regex("^(?:" + items + "|" + things + "|" + forNumber + "|" + times + "|" + h + "{0,3}/[A-Z]{0,3}[$€£¥])")
+        let times = h + "{0,3}[xX×*@]" + h + "{0,3}[A-Z]{0,3}" + h + "?[$€£¥]?" + h + "?[0-9.]"
+        let slash = h + "{0,3}/" + h + "{0,3}(?:[A-Z]{0,3}" + h + "?[$€£¥]|" + codePrice + ")"
+        return regex("^(?:" + items + "|" + things + "|" + forNumber + "|" + times + "|" + slash + ")")
     }()
+    // "USD 20% off $5" is a discount.
+    private static let percent = regex("^" + h + "{0,3}[%％]")
     // Before "12 USD": the rest of a number ("1.234,56 USD", "1 234 USD"), a range, or another sign or word.
     private static let partBefore = regex(
         "(?:[0-9](?:[.,'’:/]|" + h + "+|" + h + "*" + dash + h + "*)|[$€£¥]" + h + "*|" + letters + ")$")
@@ -181,9 +200,13 @@ public enum LensCore {
         rule.firstMatch(in: s, options: [], range: NSRange(location: 0, length: s.utf16.count)) != nil
     }
 
+    private static func pairAfter(_ before: String, _ after: String) -> Bool {
+        (has(equalsAfter, after) && has(noMathBefore, before)) || (has(bracketAfter, after) && !has(mathBefore, before))
+    }
+
     private static func saysOther(_ before: String, _ after: String, anywhere: Bool) -> Bool {
         if has(ownAfter, after) || has(ownBefore, before) { return false }
-        return has(canAfter, after) || (anywhere && !has(pairBefore, before) && !has(pairAfter, after))
+        return has(canAfter, after) || (anywhere && !has(pairBefore, before) && !pairAfter(before, after))
     }
 
     /// `group` returns the text of a capture group of `re`.
@@ -196,9 +219,10 @@ public enum LensCore {
         let scale = group(4) != nil || group(5) != nil
         if group(4) != nil && has(nextWord, after) { return false }
         if !cents && !scale && (has(splitCents, after) || ((group(1) ?? "").count <= 3 && has(moreDigits, after))) { return false }
+        if !raw.contains(where: { "$§".contains($0) }) && has(percent, after) { return false }
         if !cents && !scale && (group(1) ?? "").count <= 3 && !raw.contains(where: { "$§".contains($0) }) && has(countAfter, after) { return false }
         return !has(bareRange, after) && !has(otherScale, after)
-            && (!has(notUsdAfter, after) || has(pairAfter, after))
+            && (!has(notUsdAfter, after) || pairAfter(before, after))
     }
 
     private static func value(_ intPart: String?, _ dec: String?, _ suf: String?) -> Double {

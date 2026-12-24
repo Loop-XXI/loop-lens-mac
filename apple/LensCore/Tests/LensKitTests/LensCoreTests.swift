@@ -245,6 +245,64 @@ final class LensCoreTests: XCTestCase {
         }
     }
 
+    // Issue #4: a sum is not a conversion.
+    func testASumIsNotAConversion() {
+        func none(_ line: String) { XCTAssertEqual(usd(line), [], line) }
+        for count in ["2", "12"] { for op in [" x ", "x", " × ", " * ", " @ ", " times "] { for code in ["CAD", "AUD"] {
+            func forms(_ n: Int) -> [String] {
+                ["\(n) \(code)", "$\(n) \(code)", "\(code) \(n)", "\(code) $\(n)", "\(code)\(n)", "\(code.prefix(1))$\(n)", "\(code.prefix(2))$\(n)"]
+            }
+            for price in forms(5) { for join in [" = ", "=", " ≈ "] { none(count + op + price + join + "$30") } }
+            for total in forms(30) { for end in [" = \(total)", " (\(total))"] { none(count + op + "$5" + end) } }
+        } } }
+    }
+
+    func testSumsDiscountsCountsAndConversions() {
+        XCTAssertEqual(usd("2 x $5 CAD = $10"), [], "2 x $5 CAD = $10")
+        XCTAssertEqual(usd("2 × $5 CAD = $10"), [], "2 × $5 CAD = $10")
+        XCTAssertEqual(usd("2 x 5 CAD = $10"), [], "2 x 5 CAD = $10")
+        XCTAssertEqual(usd("3 @ $2.50 CAD = $7.50"), [], "3 @ $2.50 CAD = $7.50")
+        XCTAssertEqual(usd("3 @ $2.50 = 7.50 CAD"), [], "3 @ $2.50 = 7.50 CAD")
+        XCTAssertEqual(usd("3 @ $2.50 (7.50 CAD)"), [], "3 @ $2.50 (7.50 CAD)")
+        XCTAssertEqual(usd("2 x C$5 = $10"), [], "2 x C$5 = $10")
+        XCTAssertEqual(usd("2xCAD $5 = $10"), [], "2xCAD $5 = $10")
+        XCTAssertEqual(usd("2xCAD 5"), [], "2xCAD 5")
+        XCTAssertEqual(usd("12x$5 ($60 CAD)"), [], "12x$5 ($60 CAD)")
+        XCTAssertEqual(usd("$5 x 2 = 10 CAD"), [], "$5 x 2 = 10 CAD")
+        XCTAssertEqual(usd("$5 + $5 = 10 CAD"), [], "$5 + $5 = 10 CAD")
+        XCTAssertEqual(usd("two x 5 CAD = $10"), [], "two x 5 CAD = $10")
+        XCTAssertEqual(usd("2 bottles 5 CAD = $10"), [], "2 bottles 5 CAD = $10")
+        XCTAssertEqual(usd("Qty 2 $5 CAD = $10"), [], "Qty 2 $5 CAD = $10")
+        XCTAssertEqual(usd("CAD 20% off CAD 5"), [], "CAD 20% off CAD 5")
+        XCTAssertEqual(usd("CAD 2 / $5"), [], "CAD 2 / $5")
+        XCTAssertEqual(usd("CAD 2 / C$5"), [], "CAD 2 / C$5")
+        XCTAssertEqual(usd("CAD 3 bottles for CAD 10"), [], "CAD 3 bottles for CAD 10")
+        XCTAssertEqual(usd("CAD 3 bottles for 10 CAD"), [], "CAD 3 bottles for 10 CAD")
+        XCTAssertEqual(usd("AUD 3 @ AUD 5"), [], "AUD 3 @ AUD 5")
+        XCTAssertEqual(usd("$100 CAD = $73"), [73.0], "$100 CAD = $73")
+        XCTAssertEqual(usd("CAD $100 = $73"), [73.0], "CAD $100 = $73")
+        XCTAssertEqual(usd("C$100 = $73"), [73.0], "C$100 = $73")
+        XCTAssertEqual(usd("Total: 100 CAD = $73"), [73.0], "Total: 100 CAD = $73")
+        XCTAssertEqual(usd("Total $73 (C$100)"), [73.0], "Total $73 (C$100)")
+        XCTAssertEqual(usd("Item 2 $73 (C$100)"), [73.0], "Item 2 $73 (C$100)")
+        XCTAssertEqual(usd("2 x $5 CAD = US$7"), [7.0], "2 x $5 CAD = US$7")
+        XCTAssertEqual(usd("USD 20 = CAD 27"), [20.0], "USD 20 = CAD 27")
+        XCTAssertEqual(usd("USD 20 (CAD 27)"), [20.0], "USD 20 (CAD 27)")
+        XCTAssertEqual(usd("USD 20% off $5"), [5.0], "USD 20% off $5")
+        XCTAssertEqual(usd("USD 12.5% off $80"), [80.0], "USD 12.5% off $80")
+        XCTAssertEqual(usd("USD 2 / $5"), [5.0], "USD 2 / $5")
+        XCTAssertEqual(usd("USD 2/$5"), [5.0], "USD 2/$5")
+        XCTAssertEqual(usd("USD 2 / USD 5"), [5.0], "USD 2 / USD 5")
+        XCTAssertEqual(usd("USD 2 @ USD $5"), [5.0], "USD 2 @ USD $5")
+        XCTAssertEqual(usd("USD 2 bottles: US$5"), [5.0], "USD 2 bottles: US$5")
+        XCTAssertEqual(usd("USD 3 bottles for USD 10"), [10.0], "USD 3 bottles for USD 10")
+        XCTAssertEqual(usd("USD 3 bottles for 10 USD"), [10.0], "USD 3 bottles for 10 USD")
+        XCTAssertEqual(usd("USD 3 large bottles of water for $10"), [10.0], "USD 3 large bottles of water for $10")
+        XCTAssertEqual(usd("USD 20 / night"), [20.0], "USD 20 / night")
+        XCTAssertEqual(usd("USD 20 or USD 15"), [20.0, 15.0], "USD 20 or USD 15")
+        XCTAssertEqual(usd("USD 20 plus 5 USD shipping"), [20.0, 5.0], "USD 20 plus 5 USD shipping")
+    }
+
     // Issue #4: half of a split or foreign number is not a price.
     func testHalfOfASplitOrForeignNumberIsNotAPrice() {
         XCTAssertEqual(usd("$12 .99"), [], "$12 .99")
