@@ -27,4 +27,4 @@ On macOS 14+ with the macOS 14.4 SDK or newer, run `mac/build.sh ./out` at the r
 
 `OFFLINE_FIXTURE=1 mac/check.sh` uses generated images and isolated preferences without presenting overlays, reading the desktop or registering the shortcut. `mac/check.sh` without that variable can present test panels and register the shortcut; the additional `--live` flag requests market prices. Neither is required for the offline checks.
 
-`mac/release.sh ./new-folder` builds the release app for Apple silicon and Intel from a clean commit, zips it and writes `SHA256SUMS.txt`. The same commit and toolchain give the same checksum. It does not install, launch or publish.
+`mac/release.sh ./new-folder` builds the release app for Apple silicon and Intel from a clean commit, zips it and writes `SHA256SUMS.txt`. To check a zip, build the same commit with the same toolchain and compare checksums. The script does not install, launch or publish.
