@@ -4,11 +4,13 @@ See estimated sats in place of dollar prices on your screen. Loop Lens is a macO
 
 ## Download
 
-**[Download Loop Lens for Mac](https://github.com/Loop-XXI/loop-lens-mac/releases/latest/download/Loop-Lens-Mac.zip)** · 0.6.2 (28) · Apple silicon · macOS 14 or later · MIT
+**[Download Loop Lens for Mac](https://github.com/Loop-XXI/loop-lens-mac/releases/latest/download/Loop-Lens-Mac.zip)** · 0.6.3 (29) · Apple silicon and Intel · macOS 14 or later · MIT
 
 1. Unzip the download and drag **Loop Lens** into Applications.
 2. Open it. This build is not notarized by Apple yet, so macOS blocks the first launch. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to Loop Lens.
-3. Look for the Loop Lens icon in the menu bar. Open Settings, choose **Cover Fiat Prices**, then click **Show Sats** and allow screen recording if you agree.
+3. The Loop Lens window opens. Click **Show Sats** and allow screen recording if you agree. If macOS asks to quit and reopen the app, do that and click **Show Sats** once more.
+
+Estimates appear below each price. To put them over the prices, choose **Cover Fiat Prices** in the same window. Later, click the menu-bar icon to switch between dollars and sats.
 
 Verify the download against `SHA256SUMS.txt` on the [release page](https://github.com/Loop-XXI/loop-lens-mac/releases/latest).
 
